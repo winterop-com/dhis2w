@@ -42,7 +42,7 @@ columns are unchanged since their last runs, so an issue added after those runs 
 | [Metadata write validation: names, codes and references](#metadata-write-validation-names-codes-and-references) | [#4g](#4g-dhis2-accepts-whitespace-abusive-values-for-name-shortname-and-code-on-metadata-create), [#34](#34-v43-categorycombocategorys-legacy-alias-dropped--wire-writes-silently-no-op-without-categories), [#65](#65-optioncode-is-required-while-its-sibling-categoryoptioncode-is-optional-and--counts-as-missing), [#66](#66-an-empty-string-code-is-silently-stored-as-absent-rather-than-kept-or-rejected), [#110](#110-a-program-stage-can-exist-with-program-null), [#111](#111-metadata-name-fields-store-comparison-characters-literally-and-serve-them-unescaped) | 5 | 6 | 6 | 6 | not yet |
 | [Translations](#translations) | [#82](#82-post-apitypeuidtranslations-is-refused-with-e1004-only-identifiable-object-collections-can-be-removed-from), [#83](#83-an-objects-translations-come-back-in-a-content-derived-order-that-discards-the-order-they-were-written-in) | 2 | 2 | 2 | 2 | not yet |
 | [Sharing](#sharing) | [#38](#38-sharingobjectexternalaccess-dropped-from-the-wire-schema-writes-that-carry-it-answer-200-and-discard-it), [#59](#59-no-reliable-server-side-filter-for-non-default-sharing-publicaccessexternalaccess-are-unfilterable-sharingpublic-is-an-ineffective-volume-reducer), [#101](#101-get-apisharing-reports-no-metaallowexternalaccess-so-no-caller-can-discover-whether-a-type-permits-external-access-at-all) | 3 | 3 | 3 | 3 | not yet |
-| [Maps](#maps) | [#114](#114-v41-24191-a-map-layer-cannot-be-saved-with-its-references-through-the-api), [#138](#138-a-map-layers-fixed-periods-cannot-be-written-through-apimetadata-periods-fails-on-a-transient-period-and-rawperiods-is-dropped) | 1 | 2 | 2 | 2 | not yet |
+| [Maps](#maps) | [#114](#114-v41-24191-a-map-layer-cannot-be-saved-with-its-references-through-the-api), [#138](#138-a-map-layers-fixed-periods-cannot-be-written-through-apimetadata-periods-fails-on-a-transient-period-and-rawperiods-is-dropped), [#165](#165-importing-a-map-layer-with-the-axes-a-read-gives-clears-its-data-items-and-organisation-units) | 1 | 2 | 3 | 2 | not yet |
 | [Aggregate data values and /api/dataValueSets import counts](#aggregate-data-values-and-apidatavaluesets-import-counts) | [#2](#2-importstrategydelete-on-apidatavaluesets-is-a-soft-delete-that-still-blocks-parent-metadata-deletion), [#6](#6-bulk-apidatavaluesets-push-returns-409-even-when-every-rows-ignored-hiding-the-per-row-conflict-detail), [#50](#50-post--delete-apidatavalues-has-no-attributeoptioncombo-query-param--the-attribute-option-combo-is-addressed-by-cc--cp), [#84](#84-importstrategycreate-on-apidatavaluesets-overwrites-a-live-value-instead-of-conflicting), [#85](#85-apidatavaluesets-importcount-never-reports-imported-so-a-create-is-indistinguishable-from-a-correction), [#86](#86-blank-values-mean-opposite-things-on-the-two-data-surfaces-erasure-on-apitracker-e8120-on-apidatavaluesets), [#87](#87-importstrategydelete-of-a-data-value-that-was-never-written-materialises-a-tombstone-carrying-the-payloads-value), [#88](#88-inline-deleted-true-on-a-data-value-soft-deletes-it-but-is-counted-as-updated-never-deleted), [#112](#112-atomicmode-on-post-apidatavaluesets-has-no-effect-a-partly-invalid-import-commits-the-valid-rows-under-all-and-object-alike), [#129](#129-post-apidatavaluesetsdryruntrue-answers-500-dataentrygroupvalues-because-valid-is-null-for-five-of-one-data-sets-nineteen-data-elements), [#130](#130-post-apidatavaluesdryruntrue-accepts-dryrun-and-writes-the-value-anyway), [#140](#140-a-data-value-whose-data-set-has-been-deleted-cannot-be-deleted-through-the-api), [#161](#161-2427-answers-a-read-of-a-data-value-that-does-not-exist-with-409-and-no-error-code), [#162](#162-an-identical-post-apidatavaluesets-counts-as-updated-and-rewrites-storedby-on-243-where-241-and-242-ignore-it), [#163](#163-writing-a-data-value-needs-sharing-on-the-data-element-on-241-and-242-and-not-on-243-or-244) | 6 | 7 | 14 | 12 | not yet |
 | [Aggregate data entry rules: periods, category option combos and data sets](#aggregate-data-entry-rules-periods-category-option-combos-and-data-sets) | [#35](#35-v43-post-apidatavaluesets-aborts-the-whole-chunk-when-a-de-belongs-to-multiple-datasets), [#41](#41-v43-e8023--e8024-strict-cocaoc-matching-on-post-apidatavaluesets--forcetrue-doesnt-bypass), [#76](#76-v43-aggregate-conflicts-no-longer-name-the-offending-object-e8122-drops-object-and-property), [#125](#125-a-top-level-dataset-key-on-a-apidatavaluesets-payload-makes-every-later-import-answer-409-e7644-with-the-period-rendered-as-null-and-a-freshly-created-data-set-is-invisible-to-the-open-periods-check-for-about-two-minutes), [#139](#139-a-superuser-is-exempt-from-the-open-future-periods-check-on-apidatavaluesets), [#164](#164-e8032-untimely-data-entry-names-neither-the-category-option-that-closed-nor-the-window-it-closed-on-and-a-window-ending-inside-a-period-closes-the-whole-period) | 1 | 2 | 5 | 5 | not yet |
 | [Data set completeness registration](#data-set-completeness-registration) | [#78](#78-dryruntrue-on-apidatavaluesets-still-persists-the-completeness-registration), [#79](#79-completeness-registers-off-completedate-even-when-every-data-value-is-refused), [#81](#81-first-completeness-registration-for-a-never-persisted-period-fails-with-an-opaque-failed-to-flush-batchhandler-the-identical-retry-succeeds) | 2 | 2 | 1 | 1 | not yet |
@@ -61,7 +61,7 @@ columns are unchanged since their last runs, so an issue added after those runs 
 | [Maintenance API](#maintenance-api) | [#126](#126-post-apimaintenance-answers-success-to-any-query-flag-name-real-or-invented-while-the-path-form-refuses-an-unknown-name) | 1 | 1 | 1 | 1 | not yet |
 | [Scheduler job notifications](#scheduler-job-notifications) | [#143](#143-2432-and-244-clear-a-failed-jobs-notification-feed-about-a-second-after-its-terminal-row), [#160](#160-2427-posts-a-failed-data-value-imports-terminal-notification-at-level-info) | 0 | 1 | 1 | 1 | not yet |
 | [Container image (2.44)](#container-image-244) | [#135](#135-the-244-image-has-no-shell-and-never-reads-java_opts-and-trackedentityattributeconfidential-is-gone-from-the-schema) | 0 | 0 | 0 | 1 | not yet |
-| **All groups** | 158 issues | **95** | **125** | **135** | **122** |
+| **All groups** | 159 issues | **95** | **125** | **136** | **122** |
 
 ## How to add an issue
 
@@ -5218,11 +5218,11 @@ and the `SharingMeta` component declares it.
 
 **Summary.** A map layer cannot be written with its references through the API. The metadata importer fails with a transient-object Hibernate error on a layer's organisation units, data elements or fixed periods, and the direct `/api/maps` route accepts the map while discarding the references. A map built by a client loses its content on save.
 
-**Versions affected:** 2.41.10 (1 of 2), 2.42.7 (2 of 2), 2.43.2 (2 of 2), 2.44-SNAPSHOT `c48aedc` (2 of 2). Not retested or inconclusive: 1 on 2.41.10. Each issue's status lines give the release-by-release detail.
+**Versions affected:** 2.41.10 (1 of 3), 2.42.7 (2 of 3), 2.43.2 (3 of 3), 2.44-SNAPSHOT `c48aedc` (2 of 3). Not retested or inconclusive: 2 on 2.41.10, 1 on 2.42.7, 1 on 2.44-SNAPSHOT `c48aedc`. Each issue's status lines give the release-by-release detail.
 
 **Reported:** not yet.
 
-**Issues:** [#114](#114-v41-24191-a-map-layer-cannot-be-saved-with-its-references-through-the-api), [#138](#138-a-map-layers-fixed-periods-cannot-be-written-through-apimetadata-periods-fails-on-a-transient-period-and-rawperiods-is-dropped).
+**Issues:** [#114](#114-v41-24191-a-map-layer-cannot-be-saved-with-its-references-through-the-api), [#138](#138-a-map-layers-fixed-periods-cannot-be-written-through-apimetadata-periods-fails-on-a-transient-period-and-rawperiods-is-dropped), [#165](#165-importing-a-map-layer-with-the-axes-a-read-gives-clears-its-data-items-and-organisation-units).
 
 ### 114. v41 `2.41.9.1`: a map layer cannot be saved with its references through the API
 
@@ -5344,9 +5344,45 @@ a seed or a backup restored through `/api/metadata` loses every layer's year. It
 #114: the same `TransientObjectException` family on a map layer, with a period rather than
 identifiable metadata as the reference.
 
-**Workaround in this repo:** none; `dhis2w_client.v43.maps` writes `rawPeriods`, which 2.44 drops.
+**Workaround in this repo:** a layer described by its `columns` / `rows` / `filters` axes, period
+included, keeps the period and its references when posted to `/api/maps` (checked on `2.41.10`, `2.42.7`,
+`2.43.2` and `2.44-SNAPSHOT`, 2027-01-01). `maps.clone` in `dhis2w_client.v{41,42,43,44}.maps` sends a map
+with a fixed period that way. `maps.create_from_spec` writes `rawPeriods` through the importer, which drops it.
 
 **How to know it's fixed:** both spellings import with 200 and the layer reads back its period.
+
+### 165. Importing a map layer with the axes a read gives clears its data items and organisation units
+
+**Observed on:** `2.43.2` rev `13927ae` (local stack from the seeded v43 dump), 2027-01-01. Not tested on the other majors.
+
+**Repro:**
+
+```bash
+U=http://localhost:8080; H='Content-Type: application/json'
+# An owned read names each layer's axes, without their items:
+curl -sg -u admin:district "$U/api/maps/mdsnjebmU2x?fields=:owner"
+# mapViews[0]: "columns":[{"id":"dx"}], "rows":[{"id":"ou"}], "filters":[{"id":"pe"}],
+#              "dataDimensionItems":[{...}], "organisationUnits":[{"id":"ImspTQPwCqd"}]
+
+# Importing a layer that carries such an axis:
+curl -s -u admin:district -H "$H" "$U/api/metadata" \
+  -d '{"maps":[{"id":"ZzAxesProbe","name":"axes probe","mapViews":[{"layer":"thematic1","thematicMapType":"CHOROPLETH","columnDimensions":["dx"],"filterDimensions":["ou"],"organisationUnits":[{"id":"ImspTQPwCqd"}],"dataDimensionItems":[{"dataDimensionItemType":"DATA_ELEMENT","dataElement":{"id":"s46m5MS0hxu"}}],"columns":[{"id":"dx"}]}]}]}'
+# 200 OK
+curl -sg -u admin:district "$U/api/maps/ZzAxesProbe?fields=mapViews[organisationUnits,dataDimensionItems]"
+# {"mapViews":[{"dataDimensionItems":[],"organisationUnits":[]}]}
+```
+
+**Expected:** what `fields=:owner` returns can be imported again, and the layer keeps the references it states.
+
+**Actual:** the import answers 200 and the layer loses every data item and organisation unit. The same body
+without `columns`, or with `"columns":[]`, keeps them.
+
+**Impact:** a map exported with `:owner` and imported as a copy or a restore shows nothing.
+
+**Workaround in this repo:** `maps.clone` in `dhis2w_client.v{41,42,43,44}.maps` leaves the three axes out of the
+layers it imports.
+
+**How to know it's fixed:** the import above reads back with its organisation unit and its data item.
 
 ---
 

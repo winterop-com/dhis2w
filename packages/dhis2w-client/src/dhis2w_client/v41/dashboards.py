@@ -25,6 +25,7 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from dhis2w_client._owned import read_owned
 from dhis2w_client.generated.v41.enums import DashboardItemShape, DashboardItemType
 from dhis2w_client.generated.v41.schemas import Dashboard, DashboardItem
 from dhis2w_client.v41._collection import parse_collection
@@ -125,8 +126,8 @@ class DashboardsAccessor:
         if kind not in _KIND_MAP:
             raise ValueError(f"unknown dashboard item kind {kind!r}; expected one of {list(_KIND_MAP)}")
         ref_field, item_type = _KIND_MAP[kind]
-        current = await self.get(dashboard_uid)
-        existing_items = list(current.dashboardItems or [])
+        dashboard = await read_owned(self._client, f"/api/dashboards/{dashboard_uid}")
+        existing_items = list(dashboard.get("dashboardItems") or [])
         placement = slot or _auto_stack_below(existing_items)
         item = DashboardItem.model_validate(
             {
@@ -140,72 +141,22 @@ class DashboardsAccessor:
                 "shape": placement.shape.value,
             },
         )
-        updated_items: list[Any] = []
-        for entry in existing_items:
-            if isinstance(entry, DashboardItem):
-                updated_items.append(entry.model_dump(by_alias=True, exclude_none=True, mode="json"))
-            elif isinstance(entry, dict):
-                updated_items.append(entry)
-        updated_items.append(item.model_dump(by_alias=True, exclude_none=True, mode="json"))
-        payload = current.model_dump(by_alias=True, exclude_none=True, mode="json")
-        # Strip read-only / server-owned fields so the metadata importer
-        # treats this as a straight update of the same dashboard.
-        for owned in (
-            "created",
-            "lastUpdated",
-            "createdBy",
-            "lastUpdatedBy",
-            "href",
-            "access",
-            "user",
-            "favorites",
-            "favorite",
-            "displayName",
-            "displayDescription",
-        ):
-            payload.pop(owned, None)
-        payload["dashboardItems"] = updated_items
-        await self._client.post(
-            "/api/metadata",
-            {"dashboards": [payload]},
-            params={"importStrategy": "CREATE_AND_UPDATE", "atomicMode": "ALL"},
-            model=WebMessageResponse,
-        )
-        return await self.get(dashboard_uid)
+        dashboard["dashboardItems"] = [*existing_items, item.model_dump(by_alias=True, exclude_none=True, mode="json")]
+        return await self._save(dashboard_uid, dashboard)
 
     async def remove_item(self, dashboard_uid: str, item_uid: str) -> Dashboard:
-        """Remove one dashboardItem by its UID and PUT the dashboard back."""
-        current = await self.get(dashboard_uid)
-        kept: list[Any] = []
-        for entry in current.dashboardItems or []:
-            entry_uid = (
-                entry.id if isinstance(entry, DashboardItem) else entry.get("id") if isinstance(entry, dict) else None
-            )
-            if entry_uid == item_uid:
-                continue
-            if isinstance(entry, DashboardItem):
-                kept.append(entry.model_dump(by_alias=True, exclude_none=True, mode="json"))
-            elif isinstance(entry, dict):
-                kept.append(entry)
-        payload = current.model_dump(by_alias=True, exclude_none=True, mode="json")
-        for owned in (
-            "created",
-            "lastUpdated",
-            "createdBy",
-            "lastUpdatedBy",
-            "href",
-            "access",
-            "user",
-            "favorites",
-            "favorite",
-            "displayName",
-            "displayDescription",
-        ):
-            payload.pop(owned, None)
-        payload["dashboardItems"] = kept
+        """Remove one dashboardItem by its UID and keep everything else on the dashboard."""
+        dashboard = await read_owned(self._client, f"/api/dashboards/{dashboard_uid}")
+        dashboard["dashboardItems"] = [
+            entry for entry in dashboard.get("dashboardItems") or [] if entry.get("id") != item_uid
+        ]
+        return await self._save(dashboard_uid, dashboard)
+
+    async def _save(self, dashboard_uid: str, dashboard: dict[str, Any]) -> Dashboard:
+        """Import the whole dashboard through `/api/metadata` and return it as DHIS2 now holds it."""
         await self._client.post(
             "/api/metadata",
-            {"dashboards": [payload]},
+            {"dashboards": [dashboard]},
             params={"importStrategy": "CREATE_AND_UPDATE", "atomicMode": "ALL"},
             model=WebMessageResponse,
         )

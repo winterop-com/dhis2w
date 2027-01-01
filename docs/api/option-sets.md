@@ -4,19 +4,25 @@
 
 ```python
 async with Dhis2Client(...) as client:
-    # Declarative spec — name + options, server fills in the rest.
-    report = await client.option_sets.sync(
-        name="Yes/No/Unknown",
-        options=[
+    option_set = await client.option_sets.get_by_code("YES_NO_UNKNOWN")
+    report = await client.option_sets.upsert_options(
+        option_set.id,
+        [
             OptionSpec(code="Y", name="Yes"),
             OptionSpec(code="N", name="No"),
             OptionSpec(code="U", name="Unknown"),
         ],
     )
-    # `report` is an `UpsertReport` listing which options were created / updated / removed.
+    # `report` is an `UpsertReport` listing the codes added, updated, removed and skipped.
 ```
 
-The `sync()` helper diffs the desired option list against the live set and issues exactly the writes needed — useful for CI-driven option-list management. Individual `list_all` / `get` / `create` / `update` / `delete` verbs follow the standard accessor pattern.
+`upsert_options()` compares the given options with the set and issues only the writes needed, which suits a scheduled sync from an external code list. The list may be part of the set:
+
+- An option named without a `sort_order` keeps the position it has, and a new one goes after the last.
+- An updated option keeps its description, style, translations and attribute values.
+- Options the list does not name stay, unless `remove_missing=True`.
+
+Creating and deleting option sets goes through the generated `client.resources.option_sets`.
 
 Worked example: [`examples/client/options_integration.py`](https://github.com/winterop-com/dhis2w/blob/main/examples/client/options_integration.py).
 

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, cast
 
+from dhis2w_client._owned import owned_with_changes
 from dhis2w_client.generated.v44.schemas import ValidationRule, ValidationRuleGroup
 
 if TYPE_CHECKING:
@@ -91,7 +92,7 @@ class ValidationRuleGroupsAccessor:
         """PUT an edited ValidationRuleGroup back. `group.id` must be set."""
         if not group.id:
             raise ValueError("update requires group.id to be set")
-        body = group.model_dump(by_alias=True, exclude_none=True, mode="json")
+        body = await owned_with_changes(self._client, f"/api/validationRuleGroups/{group.id}", group)
         await self._client.put_raw(f"/api/validationRuleGroups/{group.id}", body=body)
         return await self.get(group.id)
 

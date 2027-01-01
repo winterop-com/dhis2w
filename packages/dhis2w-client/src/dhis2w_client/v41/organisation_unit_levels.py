@@ -18,6 +18,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from dhis2w_client._owned import read_owned
 from dhis2w_client.generated.v41.schemas import OrganisationUnitLevel
 
 if TYPE_CHECKING:
@@ -128,8 +129,7 @@ class OrganisationUnitLevelsAccessor:
         mutate, PUT". Returns the freshly-fetched level so the caller
         sees the persisted row.
         """
-        level = await self.get(uid)
-        body = level.model_dump(by_alias=True, exclude_none=True, mode="json")
+        body = await read_owned(self._client, f"/api/organisationUnitLevels/{uid}")
         body["name"] = name
         if code is not None:
             body["code"] = code

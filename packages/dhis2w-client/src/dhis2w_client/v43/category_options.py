@@ -24,6 +24,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
+from dhis2w_client._owned import owned_with_changes
 from dhis2w_client.generated.v43.schemas import CategoryOption
 
 if TYPE_CHECKING:
@@ -108,7 +109,7 @@ class CategoryOptionsAccessor:
         """PUT an edited CategoryOption back. `option.id` must be set."""
         if not option.id:
             raise ValueError("update requires option.id to be set")
-        body = option.model_dump(by_alias=True, exclude_none=True, mode="json")
+        body = await owned_with_changes(self._client, f"/api/categoryOptions/{option.id}", option)
         await self._client.put_raw(f"/api/categoryOptions/{option.id}", body=body)
         return await self.get(option.id)
 
@@ -124,16 +125,16 @@ class CategoryOptionsAccessor:
         """Partial-update the label fields — read, mutate, PUT."""
         if name is None and short_name is None and form_name is None and description is None:
             raise ValueError("rename requires at least one of name / short_name / form_name / description")
-        current = await self.get(uid)
+        changes = CategoryOption(id=uid)
         if name is not None:
-            current.name = name
+            changes.name = name
         if short_name is not None:
-            current.shortName = short_name
+            changes.shortName = short_name
         if form_name is not None:
-            current.formName = form_name
+            changes.formName = form_name
         if description is not None:
-            current.description = description
-        return await self.update(current)
+            changes.description = description
+        return await self.update(changes)
 
     async def set_validity_window(
         self,
@@ -148,10 +149,10 @@ class CategoryOptionsAccessor:
         unset window as "always valid"; a set window rejects data-value
         entry for periods outside it.
         """
-        current = await self.get(uid)
-        current.startDate = _to_datetime(start_date)
-        current.endDate = _to_datetime(end_date)
-        return await self.update(current)
+        changes = CategoryOption(id=uid)
+        changes.startDate = _to_datetime(start_date)
+        changes.endDate = _to_datetime(end_date)
+        return await self.update(changes)
 
     async def delete(self, uid: str) -> None:
         """Delete a CategoryOption — DHIS2 rejects deletes on options in use."""

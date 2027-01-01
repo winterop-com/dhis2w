@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, cast
 
+from dhis2w_client._owned import owned_with_changes
 from dhis2w_client.generated.v43.schemas import DataElementGroup, DataElementGroupSet
 
 if TYPE_CHECKING:
@@ -91,7 +92,7 @@ class DataElementGroupSetsAccessor:
         """PUT an edited group set back. `group_set.id` must be set."""
         if not group_set.id:
             raise ValueError("update requires group_set.id to be set")
-        body = group_set.model_dump(by_alias=True, exclude_none=True, mode="json")
+        body = await owned_with_changes(self._client, f"/api/dataElementGroupSets/{group_set.id}", group_set)
         await self._client.put_raw(f"/api/dataElementGroupSets/{group_set.id}", body=body)
         return await self.get(group_set.id)
 
