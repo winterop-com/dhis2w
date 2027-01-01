@@ -20,11 +20,11 @@ import asyncio
 from typing import Annotated, Any
 
 import typer
-from rich.console import Console
 from rich.table import Table
 
 from dhis2w_core.cli_output import is_json_output
 from dhis2w_core.profile import profile_from_env
+from dhis2w_core.rich_console import CliConsole
 from dhis2w_core.v42.plugins.doctor._models import DoctorReport, ProbeCategory
 
 app = typer.Typer(
@@ -32,7 +32,7 @@ app = typer.Typer(
     no_args_is_help=False,
     invoke_without_command=True,
 )
-_console = Console()
+_console = CliConsole()
 
 _STATUS_STYLES: dict[str, str] = {
     "pass": "green",

@@ -123,9 +123,10 @@ d2w profile add local \
 d2w profile default prod                 # set default = prod in the global file (no flag needed)
 d2w profile default prod --local         # set default = prod in the project file
 
-d2w profile rename prod prodeu          # rename in-place; preserves scope + updates default if needed
+d2w profile rename prod prodeu          # rename in-place; preserves scope, default and OAuth2 sign-in
 d2w profile rename prod prodeu --verify # ...and probe the renamed profile
-d2w profile remove prod                 # removes from wherever it lives (--global/--local to force one)
+d2w profile remove prod                 # removes it and its OAuth2 sign-in (--global/--local to force one file)
+                                        # removing the default leaves none set
 ```
 
 ### `--verify` on mutations

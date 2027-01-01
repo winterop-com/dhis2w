@@ -7,11 +7,11 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Any
 
 import typer
-from rich.console import Console
 from rich.table import Table
 
 from dhis2w_core.cli_output import is_json_output
 from dhis2w_core.profile import profile_from_env
+from dhis2w_core.rich_console import CliConsole
 from dhis2w_core.v44.plugins.apps.models import UpdateOutcome, UpdateSummary
 
 if TYPE_CHECKING:
@@ -21,7 +21,7 @@ app = typer.Typer(
     help="DHIS2 apps — install / uninstall / update via /api/apps + /api/appHub.",
     no_args_is_help=True,
 )
-_console = Console()
+_console = CliConsole()
 
 
 @app.command("list")
@@ -144,16 +144,24 @@ def update_command(
         summary = asyncio.run(service.update_all(profile, dry_run=dry_run))
         if is_json_output():
             typer.echo(summary.model_dump_json(exclude_none=True))
-            return
-        _render_summary(summary, dry_run=dry_run)
+        else:
+            _render_summary(summary, dry_run=dry_run)
+        _exit_when_failed(summary.failed)
         return
     if key is None:
         raise ValueError("`key` is required")
     outcome = asyncio.run(service.update_one(profile, key, dry_run=dry_run))
     if is_json_output():
         typer.echo(outcome.model_dump_json(exclude_none=True))
-        return
-    _render_summary(UpdateSummary(outcomes=[outcome]), dry_run=dry_run)
+    else:
+        _render_summary(UpdateSummary(outcomes=[outcome]), dry_run=dry_run)
+    _exit_when_failed(UpdateSummary(outcomes=[outcome]).failed)
+
+
+def _exit_when_failed(failed: int) -> None:
+    """Exit 1 when any app failed, so a script sees what the table says."""
+    if failed:
+        raise typer.Exit(1)
 
 
 @app.command("reload")
@@ -204,8 +212,9 @@ def restore_command(
     summary = asyncio.run(service.restore(profile_from_env(), loaded, dry_run=dry_run))
     if is_json_output():
         typer.echo(summary.model_dump_json(exclude_none=True))
-        return
-    _render_restore_summary(summary, dry_run=dry_run)
+    else:
+        _render_restore_summary(summary, dry_run=dry_run)
+    _exit_when_failed(summary.failed)
 
 
 def _render_restore_summary(summary: RestoreSummary, *, dry_run: bool) -> None:

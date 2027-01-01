@@ -102,6 +102,7 @@ async def test_discover_oidc_profile_builds_oauth2_profile() -> None:
 @respx.mock
 def test_cli_oidc_config_writes_profile(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """`d2w profile oidc-config` round-trips: discovery → profile row in the global TOML."""
+    monkeypatch.setenv("DHIS2_OAUTH_CLIENT_SECRET", "xyz")
     respx.get("https://dhis2.example/.well-known/openid-configuration").mock(
         return_value=httpx.Response(200, json=_DISCOVERY_BODY),
     )
@@ -115,8 +116,6 @@ def test_cli_oidc_config_writes_profile(tmp_path: Path, monkeypatch: pytest.Monk
             "example_oidc",
             "--client-id",
             "abc",
-            "--client-secret",
-            "xyz",
             "--global",
         ],
     )
@@ -137,7 +136,7 @@ def test_cli_oidc_config_writes_profile(tmp_path: Path, monkeypatch: pytest.Monk
 
 @respx.mock
 def test_cli_oidc_config_reads_client_secret_from_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """`oidc-config` reads the secret from DHIS2_OAUTH_CLIENT_SECRET when --client-secret is omitted."""
+    """`oidc-config` reads the secret from DHIS2_OAUTH_CLIENT_SECRET."""
     respx.get("https://dhis2.example/.well-known/openid-configuration").mock(
         return_value=httpx.Response(200, json=_DISCOVERY_BODY),
     )
@@ -166,8 +165,9 @@ def test_cli_oidc_config_reads_client_secret_from_env(tmp_path: Path, monkeypatc
 
 
 @respx.mock
-def test_cli_oidc_config_reports_discovery_failure_cleanly() -> None:
+def test_cli_oidc_config_reports_discovery_failure_cleanly(monkeypatch: pytest.MonkeyPatch) -> None:
     """Discovery error → exit 1 with a user-facing message, no traceback."""
+    monkeypatch.setenv("DHIS2_OAUTH_CLIENT_SECRET", "xyz")
     respx.get("https://dhis2.example/.well-known/openid-configuration").mock(
         return_value=httpx.Response(404),
     )
@@ -181,8 +181,6 @@ def test_cli_oidc_config_reports_discovery_failure_cleanly() -> None:
             "broken",
             "--client-id",
             "abc",
-            "--client-secret",
-            "xyz",
         ],
     )
     assert result.exit_code != 0

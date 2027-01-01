@@ -9,13 +9,13 @@ from typing import Annotated, Any
 
 import typer
 from dhis2w_client.generated.v43.enums import FileResourceDomain
-from rich.console import Console
 from rich.table import Table
 
 from dhis2w_core.cli_output import is_json_output
 from dhis2w_core.profile import profile_from_env
+from dhis2w_core.rich_console import CliConsole
 
-_console = Console()
+_console = CliConsole()
 
 documents_app = typer.Typer(
     help="DHIS2 /api/documents — user-uploaded attachments + external URL links.",

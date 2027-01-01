@@ -319,6 +319,12 @@ class OAuth2Auth:
                 return
             await self._token_store.set(self._store_key, self._token)
 
+    async def close(self) -> None:
+        """Release the token store's file handles, when the store holds any."""
+        close_store = getattr(self._token_store, "close", None)
+        if close_store is not None:
+            await close_store()
+
     def _usable(self, token: OAuth2Token | None) -> OAuth2Token | None:
         """Return `token` when it was minted for this provider's origin and client, else None.
 

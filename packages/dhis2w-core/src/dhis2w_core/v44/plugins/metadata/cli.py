@@ -11,15 +11,17 @@ from typing import TYPE_CHECKING, Annotated, Any
 
 import typer
 from pydantic import BaseModel
-from rich.console import Console
 from rich.table import Table
 
 from dhis2w_core.cli_output import is_json_output, render_conflicts, render_webmessage
 from dhis2w_core.plugin import resolve_startup_version
 from dhis2w_core.profile import profile_from_env
+from dhis2w_core.rich_console import STDERR_CONSOLE, CliConsole
 from dhis2w_core.v44.plugins.metadata.models import MetadataBundle, MetadataCount, MetadataWriteResult
 
 if TYPE_CHECKING:
+    from dhis2w_client.v44.metadata import BulkPatchResult, BulkSharingResult
+
     from dhis2w_core.v44.plugins.metadata import service
 
 app = typer.Typer(help="Inspect and list DHIS2 metadata (wraps generated CRUD resources).", no_args_is_help=True)
@@ -210,7 +212,7 @@ legend_sets_app = typer.Typer(
     no_args_is_help=True,
 )
 app.add_typer(legend_sets_app, name="legend-sets")
-_console = Console()
+_console = CliConsole()
 
 
 _RICH_MARKUP = re.compile(r"\[/?[a-z0-9 #]+\]")
@@ -383,7 +385,7 @@ def list_command(
     if is_json_output():
         typer.echo(json.dumps(rows, indent=2))
         return
-    _print_table(resource, rows, fields.split(","))
+    _print_table(resource, rows, service.selection_expressions(fields))
 
 
 def _warn_unknown_fields(resource: str, fields: str) -> None:
@@ -544,13 +546,19 @@ def _render_hits_table(title: str, result: object, *, extra_fields: str | None =
     """Render a `SearchResults` as a Rich table — used by `search` + `usage`."""
     from dhis2w_client.v44 import SearchResults
 
+    from dhis2w_core.v44.plugins.metadata import service
+
     if not isinstance(result, SearchResults):
         return
     extra_cols: list[str] = []
     if extra_fields:
         # Strip the core four so we don't render duplicate columns.
         core = {"id", "name", "code", "href", "displayName"}
-        extra_cols = [col.strip() for col in extra_fields.split(",") if col.strip() and col.strip() not in core]
+        extra_cols = [
+            col.strip()
+            for col in service.selection_expressions(extra_fields)
+            if col.strip() and col.strip() not in core
+        ]
     table = Table(title=title)
     table.add_column("resource", style="cyan")
     table.add_column("uid")
@@ -818,14 +826,14 @@ def _parse_prefixed_single(values: list[str], *, flag_name: str) -> dict[str, st
 
 
 def _render_dangling_references(refs: service.DanglingReferences) -> None:
-    """Print a Rich warning + per-field breakdown when the bundle has dangling references."""
+    """Print a warning + per-field breakdown of dangling references to stderr, keeping stdout the bundle alone."""
     if refs.is_clean:
-        _console.print(
+        STDERR_CONSOLE.print(
             f"[dim]reference check: {refs.bundle_uid_count} UIDs in bundle, no dangling references.[/dim]",
             highlight=False,
         )
         return
-    _console.print(
+    STDERR_CONSOLE.print(
         f"[yellow]WARNING[/yellow]: {refs.total_missing} dangling reference(s) — "
         f"UIDs referenced by objects in the bundle but not present in the bundle itself.",
         highlight=False,
@@ -839,8 +847,8 @@ def _render_dangling_references(refs: service.DanglingReferences) -> None:
         if item.count > 3:
             sample += f" (+{item.count - 3} more)"
         table.add_row(item.field_name, str(item.count), sample)
-    _console.print(table)
-    _console.print(
+    STDERR_CONSOLE.print(table)
+    STDERR_CONSOLE.print(
         "[dim]Re-run with the referenced resource types added (e.g. "
         "`--resource categoryCombos --resource optionSets`) "
         "or silence this check with `--no-check-references`.[/dim]",
@@ -919,7 +927,7 @@ def import_command(
             flush_mode=flush_mode,
         )
     )
-    render_webmessage(response, action="imported")
+    render_webmessage(response, action="validated (dry run), would import" if dry_run else "imported")
 
 
 @app.command("patch")
@@ -1142,6 +1150,7 @@ def rename_command(
 
     if is_json_output():
         typer.echo(result.model_dump_json(indent=2, exclude_none=True))
+        _exit_when_writes_failed(result.patch_result)
         return
 
     if not result.entries:
@@ -1188,6 +1197,7 @@ def rename_command(
         for failure in patch_result.failures:
             failure_table.add_row(failure.uid, str(failure.status_code), failure.message)
         _console.print(failure_table)
+        raise typer.Exit(1)
 
 
 @app.command("retag")
@@ -1309,6 +1319,7 @@ def retag_command(
 
     if is_json_output():
         typer.echo(result.model_dump_json(indent=2, exclude_none=True))
+        _exit_when_writes_failed(result.patch_result)
         return
 
     if not result.entries:
@@ -1350,18 +1361,18 @@ def retag_command(
         for failure in patch_result.failures:
             failure_table.add_row(failure.uid, str(failure.status_code), failure.message)
         _console.print(failure_table)
+        raise typer.Exit(1)
 
 
 def _render_bundle_summary(summary: dict[str, int], *, destination: str) -> None:
     """Print a Rich table of `{resource: count}` + total to stderr (keeps stdout pipe-friendly)."""
     total = sum(summary.values())
-    err_console = Console(stderr=True)
     table = Table(title=f"metadata bundle ({total} objects, {destination})")
     table.add_column("resource", overflow="fold")
     table.add_column("count", justify="right")
     for resource_name in sorted(summary, key=lambda k: (-summary[k], k)):
         table.add_row(resource_name, str(summary[resource_name]))
-    err_console.print(table)
+    STDERR_CONSOLE.print(table)
 
 
 def _share_type(resource_type: str) -> str:
@@ -1474,6 +1485,7 @@ def share_command(
 
     if is_json_output():
         typer.echo(result.model_dump_json(indent=2, exclude_none=True))
+        _exit_when_writes_failed(result.sharing_result)
         return
 
     mode = "preview" if result.dry_run else "applied"
@@ -1514,6 +1526,13 @@ def share_command(
         for failure in sharing_result.failures:
             failure_table.add_row(failure.uid, str(failure.status_code), failure.message)
         _console.print(failure_table)
+        raise typer.Exit(1)
+
+
+def _exit_when_writes_failed(result: BulkPatchResult | BulkSharingResult | None) -> None:
+    """Exit 1 when any object was refused, so a script sees what the report says."""
+    if result is not None and not result.ok:
+        raise typer.Exit(1)
 
 
 @app.command("diff")
@@ -1533,7 +1552,8 @@ def diff_command(
         typer.Option(
             "--live",
             help=(
-                "Use the connected DHIS2 instance as the right-hand side. "
+                "Compare the file with the connected DHIS2 instance: what is only in the file is `created`, "
+                "what is only on the instance is `deleted`, as if the file were imported. "
                 "Exports only the resource types present in the left bundle "
                 "(no full-catalog fetch). Incompatible with a positional right arg."
             ),
@@ -1584,8 +1604,6 @@ def diff_command(
                 ignored_fields=ignored,
             )
         )
-        # Swap label order so the table reads `left vs live` consistently (diff_bundle_against_instance
-        # puts the instance on the left to match "what's on the instance vs what's in the file").
     else:
         right_raw = json.loads(right.read_text(encoding="utf-8"))  # type: ignore[union-attr]
         if not isinstance(right_raw, dict):
@@ -3928,11 +3946,13 @@ def indicators_validate_expression_command(
     desc = asyncio.run(service.validate_indicator_expression(profile_from_env(), expression))
     if is_json_output():
         typer.echo(desc.model_dump_json(indent=2, exclude_none=True))
-        return
-    typer.echo(f"status:      {desc.status}")
-    typer.echo(f"description: {desc.description}")
-    if desc.message:
-        typer.echo(f"message:     {desc.message}")
+    else:
+        typer.echo(f"status:      {desc.status}")
+        typer.echo(f"description: {desc.description}")
+        if desc.message:
+            typer.echo(f"message:     {desc.message}")
+    if not desc.valid:
+        raise typer.Exit(1)
 
 
 @indicators_app.command("set-legend-sets")
@@ -4325,11 +4345,13 @@ def program_indicators_validate_expression_command(
     desc = asyncio.run(service.validate_program_indicator_expression(profile_from_env(), expression))
     if is_json_output():
         typer.echo(desc.model_dump_json(indent=2, exclude_none=True))
-        return
-    typer.echo(f"status:      {desc.status}")
-    typer.echo(f"description: {desc.description}")
-    if desc.message:
-        typer.echo(f"message:     {desc.message}")
+    else:
+        typer.echo(f"status:      {desc.status}")
+        typer.echo(f"description: {desc.description}")
+        if desc.message:
+            typer.echo(f"message:     {desc.message}")
+    if not desc.valid:
+        raise typer.Exit(1)
 
 
 @program_indicators_app.command("set-legend-sets")

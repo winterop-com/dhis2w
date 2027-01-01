@@ -7,17 +7,17 @@ from typing import TYPE_CHECKING, Annotated, Any
 
 import typer
 from pydantic import BaseModel
-from rich.console import Console
 from rich.table import Table
 
 from dhis2w_core.cli_output import is_json_output
 from dhis2w_core.profile import profile_from_env
+from dhis2w_core.rich_console import CliConsole
 
 if TYPE_CHECKING:
     from dhis2w_client.v43 import Grid
 
 app = typer.Typer(help="DHIS2 analytics — aggregated queries over the analytics tables.", no_args_is_help=True)
-_console = Console()
+_console = CliConsole()
 
 
 def _render(response: BaseModel, *, title: str) -> None:

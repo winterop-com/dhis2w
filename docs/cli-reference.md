@@ -1905,6 +1905,8 @@ $ d2w dev sample pat [OPTIONS]
 
 Write a sample data value, read it back, and (unless --keep) delete it.
 
+Refuses when the cell already holds a value, so nobody&#x27;s data is replaced.
+
 Uses the Sierra Leone seed fixture by default:
 `fClA2Erf6IO` (&quot;Penta1 doses given&quot;) at `Rp268JB6Ne4`
 (Adonkia CHP, facility level) for `202406` (within the seeded 2024
@@ -4309,7 +4311,7 @@ $ d2w metadata diff [OPTIONS] {left} [right]
 
 **Options**:
 
-* `--live`: Use the connected DHIS2 instance as the right-hand side. Exports only the resource types present in the left bundle (no full-catalog fetch). Incompatible with a positional right arg.
+* `--live`: Compare the file with the connected DHIS2 instance: what is only in the file is `created`, what is only on the instance is `deleted`, as if the file were imported. Exports only the resource types present in the left bundle (no full-catalog fetch). Incompatible with a positional right arg.
 * `--show-uids`: List up to 5 offending UIDs per per-resource row.
 * `--ignore <str>`: Fields to skip when deciding if an object changed. Repeatable. Defaults cover DHIS2&#x27;s per-instance noise (lastUpdated, createdBy, access, ...); pass `--ignore sharing` etc. to extend.
 * `--help`: Show this message and exit.
@@ -9495,6 +9497,7 @@ $ d2w profile bootstrap [OPTIONS] {name}
 * `--global`: Save to ~/.config/dhis2/profiles.toml (default).
 * `--local`: Save to ./.dhis2/profiles.toml instead.
 * `--login / --no-login`: For auth=oauth2, run `profile login` after saving. Ignored for auth=pat.  [default: login]
+* `--default`: Set as default after saving.
 * `--version <str>`: Expected DHIS2 major for this profile (v41 | v42 | v43 | v44). Used by CLI/MCP to pick which version&#x27;s plugin tree to load; the wire client always auto-detects on connect.
 * `--help`: Show this message and exit.
 
@@ -9511,8 +9514,7 @@ The URL can be either the DHIS2 base URL (discovery path is appended
 automatically) or the full discovery URL.
 
 The client_secret never comes in via argv (it would leak to shell history / `ps`).
-Read it from the `DHIS2_OAUTH_CLIENT_SECRET` env var or a hidden prompt when the
-`--client-secret` flag is omitted.
+It is read from the `DHIS2_OAUTH_CLIENT_SECRET` env var or a hidden prompt.
 
 **Usage**:
 
@@ -9528,7 +9530,6 @@ $ d2w profile oidc-config [OPTIONS] {url}
 
 * `-n, --name <str>`: Profile name to save as.  [required]
 * `--client-id <str>`: OAuth2 client_id (from your registration).  [required]
-* `--client-secret <str>`: OAuth2 client_secret. Omit to read DHIS2_OAUTH_CLIENT_SECRET env or a hidden prompt.
 * `--scope <str>`: OAuth2 scope a login requests (2.43.2 allows only openid, email, profile, username).  [default: openid]
 * `--redirect-uri <str>`: OAuth2 redirect URI (match your registered client — default is the CLI&#x27;s loopback listener).  [default: http://localhost:8765]
 * `--global`: Save to ~/.config/dhis2/profiles.toml (default, user-wide).

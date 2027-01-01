@@ -621,6 +621,9 @@ exactly one bucket:
   differs.
 - **unchanged** — UID present in both, every comparable field matches.
 
+With `--live` the instance is `left` and the file is `right`, so the counts
+read as an import of the file would: `created` is what only the file holds.
+
 ### Default ignored fields
 
 DHIS2 rewrites `lastUpdated`, `lastUpdatedBy`, `created`, `createdBy`,

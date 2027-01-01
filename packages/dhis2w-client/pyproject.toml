@@ -25,7 +25,7 @@ dependencies = [
 Homepage = "https://github.com/winterop-com/dhis2w"
 Documentation = "https://winterop-com.github.io/dhis2w/"
 Repository = "https://github.com/winterop-com/dhis2w"
-Changelog = "https://github.com/winterop-com/dhis2w/blob/main/CHANGELOG.md"
+Changelog = "https://github.com/winterop-com/dhis2w/releases"
 
 [build-system]
 requires = ["uv_build>=0.13.6,<0.14.0"]

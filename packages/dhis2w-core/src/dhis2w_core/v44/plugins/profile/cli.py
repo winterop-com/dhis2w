@@ -14,12 +14,12 @@ import typer
 # bootstrap / oidc-config commands, evaluated at command-registration time (import). Its
 # source module (auth.oauth2) is light — it does not pull the generated OAS tree.
 from dhis2w_client.v44.auth.oauth2 import DEFAULT_REDIRECT_URI, OAuth2Token
-from rich.console import Console
 from rich.table import Table
 
 from dhis2w_core.cli_output import is_json_output
 from dhis2w_core.oauth2_preflight import check_oauth2_server
-from dhis2w_core.profile import Profile, UnknownProfileError, resolve
+from dhis2w_core.profile import Profile, UnknownProfileError, load_profiles_file, resolve
+from dhis2w_core.rich_console import CliConsole
 
 # oauth2_module / pat_module stay at module scope: they are mounted via app.add_typer(...)
 # at import time, so they cannot be deferred here. They keep their own heavy imports
@@ -59,7 +59,7 @@ app = typer.Typer(
     help="Manage DHIS2 profiles (project .dhis2/profiles.toml and user-wide ~/.config/dhis2/profiles.toml).",
     no_args_is_help=True,
 )
-_console = Console()
+_console = CliConsole()
 
 
 @app.command("list")
@@ -558,6 +558,8 @@ def remove_command(
         typer.echo(f"error: {exc}", err=True)
         raise typer.Exit(1) from exc
     typer.echo(f"removed {name!r} from {path}")
+    if load_profiles_file(path).default is None:
+        typer.echo("no default profile is set in that file; pick one with `d2w profile default <name>`", err=True)
 
 
 @app.command("rename")
@@ -625,7 +627,12 @@ def login_command(
     scope_name = scope_from_resolved(resolved)
     token_store = token_store_for_scope(scope_name, token_type=OAuth2Token)
     store_key = token_store_key(resolved.name, resolved.profile)
-    asyncio.run(token_store.delete(store_key))
+
+    async def _forget() -> None:
+        await token_store.delete(store_key)
+        await token_store.close()
+
+    asyncio.run(_forget())
 
     open_browser = not (no_browser or os.environ.get("DHIS2_OAUTH_NO_BROWSER", "0") == "1")
     auth = build_auth(
@@ -723,6 +730,7 @@ def bootstrap_command(
             help="For auth=oauth2, run `profile login` after saving. Ignored for auth=pat.",
         ),
     ] = True,
+    make_default: Annotated[bool, typer.Option("--default", help="Set as default after saving.")] = False,
     version: Annotated[str | None, typer.Option("--version", help=_VERSION_HELP)] = None,
 ) -> None:
     """One-shot: provision a PAT or OAuth2 client on DHIS2, save a profile, (for oauth2) log in.
@@ -788,7 +796,7 @@ def bootstrap_command(
     else:
         raise typer.BadParameter(f"unsupported auth {auth!r}; use pat or oauth2")
 
-    result = service.add_profile(name, profile, scope=profile_scope, make_default=True)
+    result = service.add_profile(name, profile, scope=profile_scope, make_default=make_default)
     typer.echo(f"  profile {name!r} saved to {result.path}")
 
     if auth == "oauth2" and login:
@@ -806,13 +814,6 @@ def oidc_config_command(
     ],
     name: Annotated[str, typer.Option("--name", "-n", help="Profile name to save as.")],
     client_id: Annotated[str, typer.Option("--client-id", help="OAuth2 client_id (from your registration).")],
-    client_secret: Annotated[
-        str | None,
-        typer.Option(
-            "--client-secret",
-            help="OAuth2 client_secret. Omit to read DHIS2_OAUTH_CLIENT_SECRET env or a hidden prompt.",
-        ),
-    ] = None,
     scope_value: Annotated[
         str,
         typer.Option(
@@ -852,18 +853,15 @@ def oidc_config_command(
     automatically) or the full discovery URL.
 
     The client_secret never comes in via argv (it would leak to shell history / `ps`).
-    Read it from the `DHIS2_OAUTH_CLIENT_SECRET` env var or a hidden prompt when the
-    `--client-secret` flag is omitted.
+    It is read from the `DHIS2_OAUTH_CLIENT_SECRET` env var or a hidden prompt.
     """
     from dhis2w_core.oauth2_preflight import OidcDiscoveryError
     from dhis2w_core.v44.plugins.profile import service
 
     scope = _resolve_scope(is_global=global_scope, is_local=local_scope)
     pinned_version = _validate_version(version)
-    resolved_secret = (
-        client_secret
-        or os.environ.get("DHIS2_OAUTH_CLIENT_SECRET")
-        or typer.prompt("OAuth2 client_secret", hide_input=True)
+    resolved_secret = os.environ.get("DHIS2_OAUTH_CLIENT_SECRET") or typer.prompt(
+        "OAuth2 client_secret", hide_input=True
     )
     try:
         discovered = asyncio.run(

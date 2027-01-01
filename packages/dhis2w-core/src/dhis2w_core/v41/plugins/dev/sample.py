@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import secrets
 import time
 from typing import Annotated
 
@@ -112,11 +113,13 @@ def sample_pat_command(
     )
     _ok(f"uid={creds.uid}, token={creds.token[:12]}... (redacted)")
 
-    async def _use_and_maybe_delete() -> None:
+    async def _use() -> None:
         _step("call /api/me with the new PAT")
         async with Dhis2Client(resolved_url, auth=PatAuth(token=creds.token)) as probe:
             me = await probe.get_raw("/api/me")
         _ok(f"authenticated as {me.get('username')!r} via the new PAT")
+
+    async def _delete() -> None:
         if keep:
             _ok(f"--keep set; PAT {creds.uid} left in place")
             return
@@ -125,7 +128,13 @@ def sample_pat_command(
             await admin.delete_raw(f"/api/apiToken/{creds.uid}")
         _ok("deleted")
 
-    asyncio.run(_use_and_maybe_delete())
+    async def _use_and_delete() -> None:
+        try:
+            await _use()
+        finally:
+            await _delete()
+
+    asyncio.run(_use_and_delete())
     _pass(started)
 
 
@@ -138,6 +147,8 @@ def sample_data_value_command(
     keep: Annotated[bool, typer.Option("--keep", help="Don't delete the sample data value afterwards.")] = False,
 ) -> None:
     """Write a sample data value, read it back, and (unless --keep) delete it.
+
+    Refuses when the cell already holds a value, so nobody's data is replaced.
 
     Uses the Sierra Leone seed fixture by default:
     `fClA2Erf6IO` ("Penta1 doses given") at `Rp268JB6Ne4`
@@ -156,6 +167,13 @@ def sample_data_value_command(
 
     async def _run() -> None:
         async with open_client(profile) as client:
+            cell = {"dataElement": data_element, "orgUnit": org_unit, "period": period}
+            _step(f"GET /api/dataValueSets.json  {data_element}/{period}/{org_unit} (is the cell empty?)")
+            held = await client.get_raw("/api/dataValueSets.json", params=cell)
+            if held.get("dataValues"):
+                _fail("the cell already holds a value; pass --de / --ou / --pe for an empty one")
+                raise typer.Exit(1)
+            _ok("empty")
             _step(f"POST /api/dataValueSets  {data_element}/{period}/{org_unit} = {value}")
             payload = {
                 "dataValues": [{"dataElement": data_element, "period": period, "orgUnit": org_unit, "value": value}]
@@ -165,23 +183,21 @@ def sample_data_value_command(
             import_count = (envelope.response or {}).get("importCount", {})
             _ok(f"import_count={import_count}")
 
-            _step("GET /api/dataValueSets.json (read-back)")
-            read = await client.get_raw(
-                "/api/dataValueSets.json",
-                params={"dataElement": data_element, "orgUnit": org_unit, "period": period},
-            )
-            matched = [v for v in read.get("dataValues", []) if v.get("value") == value]
-            if not matched:
-                _fail(f"wrote {value!r} but did not see it in {read.get('dataValues', [])}")
-                raise typer.Exit(1)
-            _ok(f"read-back contains value={matched[0].get('value')!r}")
-
-            if keep:
-                _ok("--keep set; data value left in place")
-                return
-            _step("delete via importStrategy=DELETE")
-            await client.post_raw("/api/dataValueSets", payload, params={"importStrategy": "DELETE"})
-            _ok("deleted (soft-delete — DHIS2 keeps the row marked deleted=true; see DHIS2_ISSUES.md #2)")
+            try:
+                _step("GET /api/dataValueSets.json (read-back)")
+                read = await client.get_raw("/api/dataValueSets.json", params=cell)
+                matched = [v for v in read.get("dataValues", []) if v.get("value") == value]
+                if not matched:
+                    _fail(f"wrote {value!r} but did not see it in {read.get('dataValues', [])}")
+                    raise typer.Exit(1)
+                _ok(f"read-back contains value={matched[0].get('value')!r}")
+            finally:
+                if keep:
+                    _ok("--keep set; data value left in place")
+                else:
+                    _step("delete via importStrategy=DELETE")
+                    await client.post_raw("/api/dataValueSets", payload, params={"importStrategy": "DELETE"})
+                    _ok("deleted (soft-delete — DHIS2 keeps the row marked deleted=true; see DHIS2_ISSUES.md #2)")
 
     asyncio.run(_run())
     _pass(started)
@@ -220,7 +236,7 @@ def sample_oauth2_client_command(
             base_url=resolved_url,
             admin_auth=admin_auth,
             client_id=resolved_client_id,
-            client_secret="smoke-secret-do-not-use",  # noqa: S106 - throwaway local smoke-test client
+            client_secret=secrets.token_urlsafe(32),
             redirect_uri=DEFAULT_REDIRECT_URI,
             scope="ALL",
             display_name="d2w dev sample oauth2-client (smoke test)",
@@ -229,20 +245,22 @@ def sample_oauth2_client_command(
 
         _step(f"GET /api/oAuth2Clients/{creds.uid} (verify persistence)")
         async with Dhis2Client(resolved_url, auth=admin_auth) as admin:
-            fetched = await admin.get_raw(f"/api/oAuth2Clients/{creds.uid}")
-            # v41 wire-shape: the client identifier comes back as `cid`, not `clientId`
-            # (see DHIS2_ISSUES.md #39). v42/v43 use `clientId`.
-            fetched_id = fetched.get("cid") or fetched.get("clientId")
-            if fetched_id != resolved_client_id:
-                _fail(f"round-trip mismatch: expected client id={resolved_client_id!r}, got {fetched!r}")
-                raise typer.Exit(1)
-            _ok(f"round-trip: cid={fetched_id!r}, redirectUris={fetched.get('redirectUris')!r}")
-            if keep:
-                _ok(f"--keep set; OAuth2 client {creds.uid} left in place")
-                return
-            _step(f"delete /api/oAuth2Clients/{creds.uid}")
-            await admin.delete_raw(f"/api/oAuth2Clients/{creds.uid}")
-            _ok("deleted")
+            try:
+                fetched = await admin.get_raw(f"/api/oAuth2Clients/{creds.uid}")
+                # v41 wire-shape: the client identifier comes back as `cid`, not `clientId`
+                # (see DHIS2_ISSUES.md #39). v42/v43 use `clientId`.
+                fetched_id = fetched.get("cid") or fetched.get("clientId")
+                if fetched_id != resolved_client_id:
+                    _fail(f"round-trip mismatch: expected client id={resolved_client_id!r}, got {fetched!r}")
+                    raise typer.Exit(1)
+                _ok(f"round-trip: cid={fetched_id!r}, redirectUris={fetched.get('redirectUris')!r}")
+            finally:
+                if keep:
+                    _ok(f"--keep set; OAuth2 client {creds.uid} left in place")
+                else:
+                    _step(f"delete /api/oAuth2Clients/{creds.uid}")
+                    await admin.delete_raw(f"/api/oAuth2Clients/{creds.uid}")
+                    _ok("deleted")
 
     asyncio.run(_run())
     _pass(started)

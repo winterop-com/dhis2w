@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import os
+import sqlite3
 from pathlib import Path
 from typing import Any, Protocol, Self
 
@@ -98,6 +99,8 @@ class SqliteTokenStore[TokenT: OAuth2TokenLike]:
         if self._initialized:
             return
         self._db_path.parent.mkdir(parents=True, exist_ok=True)
+        with contextlib.suppress(FileExistsError):
+            os.close(os.open(self._db_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
         async with self._engine.begin() as conn:
             await conn.run_sync(_drop_table_without_identity_columns)
             await conn.run_sync(_Base.metadata.create_all)
@@ -163,6 +166,38 @@ class SqliteTokenStore[TokenT: OAuth2TokenLike]:
     async def close(self) -> None:
         """Dispose of the underlying async engine."""
         await self._engine.dispose()
+
+
+def delete_stored_tokens(profiles_path: Path, profile_name: str) -> None:
+    """Delete the tokens kept for `profile_name` in the store beside `profiles_path`, if there are any."""
+    _change_stored_tokens(profiles_path, profile_name, None)
+
+
+def rename_stored_tokens(profiles_path: Path, old_name: str, new_name: str) -> None:
+    """Keep the tokens of `old_name` under `new_name` in the store beside `profiles_path`."""
+    _change_stored_tokens(profiles_path, new_name, None)
+    _change_stored_tokens(profiles_path, old_name, new_name)
+
+
+def _change_stored_tokens(profiles_path: Path, profile_name: str, new_name: str | None) -> None:
+    """Delete the rows of one profile, or move them to `new_name`. A profile name holds no colon."""
+    db_path = profiles_path.parent / TOKENS_FILENAME
+    if not db_path.is_file():
+        return
+    prefix = f"profile:{profile_name}:"
+    with contextlib.closing(sqlite3.connect(db_path)) as connection, connection:
+        found = connection.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'oauth2_tokens'")
+        if found.fetchone() is None:
+            return
+        rows = connection.execute("SELECT store_key FROM oauth2_tokens").fetchall()
+        for (key,) in rows:
+            if not key.startswith(prefix):
+                continue
+            if new_name is None:
+                connection.execute("DELETE FROM oauth2_tokens WHERE store_key = ?", (key,))
+            else:
+                renamed = f"profile:{new_name}:{key.removeprefix(prefix)}"
+                connection.execute("UPDATE oauth2_tokens SET store_key = ? WHERE store_key = ?", (renamed, key))
 
 
 def token_store_for_scope[TokenT: OAuth2TokenLike](

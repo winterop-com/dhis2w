@@ -140,7 +140,7 @@ def response_key(selection: str) -> str:
     return re.split(r"~|::|\[", selection, maxsplit=1)[0].strip()
 
 
-def _selection_expressions(fields: str) -> list[str]:
+def selection_expressions(fields: str) -> list[str]:
     """Split a `--fields` selector into its top-level expressions, keeping a nested `a[b,c]` whole."""
     expressions: list[str] = []
     current: list[str] = []
@@ -223,7 +223,7 @@ def _selection_for(fields: str | None, field_name: str) -> str | None:
     """The `--fields` expression that asked for `field_name`, or None when no expression names it."""
     if not fields or not field_name:
         return None
-    for expression in _selection_expressions(fields):
+    for expression in selection_expressions(fields):
         if response_key(expression) == field_name:
             return expression
     return None
@@ -4475,14 +4475,14 @@ async def bulk_retag_metadata(
             after: dict[str, str | None] = {}
             ops: list[dict[str, Any]] = []
 
-            if category_combo_uid is not None:
+            if category_combo_uid:
                 cc_before = _ref_id(row.get("categoryCombo"))
                 before["/categoryCombo"] = cc_before
                 after["/categoryCombo"] = category_combo_uid
                 if cc_before != category_combo_uid:
                     ops.append({"op": "replace", "path": "/categoryCombo", "value": {"id": category_combo_uid}})
 
-            if option_set_uid is not None:
+            if option_set_uid:
                 os_before = _ref_id(row.get("optionSet"))
                 before["/optionSet"] = os_before
                 after["/optionSet"] = option_set_uid
@@ -4495,14 +4495,14 @@ async def bulk_retag_metadata(
                 if os_before is not None:
                     ops.append({"op": "remove", "path": "/optionSet"})
 
-            if aggregation_type is not None:
+            if aggregation_type:
                 at_before = row.get("aggregationType") if isinstance(row.get("aggregationType"), str) else None
                 before["/aggregationType"] = at_before
                 after["/aggregationType"] = aggregation_type
                 if at_before != aggregation_type:
                     ops.append({"op": "replace", "path": "/aggregationType", "value": aggregation_type})
 
-            if domain_type is not None:
+            if domain_type:
                 dt_before = row.get("domainType") if isinstance(row.get("domainType"), str) else None
                 before["/domainType"] = dt_before
                 after["/domainType"] = domain_type
