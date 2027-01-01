@@ -99,7 +99,9 @@ or an envelope:
 }
 ```
 
-Envelope-level `dataSet`, `period`, `orgUnit` fields become POST-body fields and can be overridden by CLI flags if the caller prefers.
+What the envelope states for the whole set is sent with the values: `dataSet`, `period`, `orgUnit`, `attributeOptionCombo`, `completeDate` and the `*IdScheme` fields. A CLI flag wins over the file.
+
+A file with `"dryRun": true` is pushed as a dry run, the same as `--dry-run`. A dry run leaves `completeDate` out, because DHIS2 registers the data set as complete even then (DHIS2_ISSUES.md #78). The import strategy comes from `--strategy` only: DHIS2 does not read a `strategy` in the file.
 
 ## Errors and quirks
 

@@ -402,7 +402,7 @@ def push_command(
     """Bulk import via POST /api/tracker."""
     from dhis2w_client.generated.v41.tracker import TrackerBundle
 
-    from dhis2w_core.cli_output import render_webmessage
+    from dhis2w_core.cli_output import exit_if_refused, render_webmessage
     from dhis2w_core.v41.plugins.tracker import service
 
     bundle = TrackerBundle.model_validate(json.loads(file.read_text(encoding="utf-8")))
@@ -417,6 +417,7 @@ def push_command(
         )
     )
     render_webmessage(response, action="pushed")
+    exit_if_refused(response)
 
 
 @app.command("delete")
@@ -428,7 +429,7 @@ def delete_command(
     yes: Annotated[bool, typer.Option("--yes", "-y", help="Skip confirmation.")] = False,
 ) -> None:
     """Delete tracked entities by UID (cascades to their enrollments + events)."""
-    from dhis2w_core.cli_output import render_webmessage
+    from dhis2w_core.cli_output import exit_if_refused, render_webmessage
     from dhis2w_core.v41.plugins.tracker import service
 
     if not yes:
@@ -440,6 +441,7 @@ def delete_command(
         service.delete_tracker_objects(profile_from_env(), kind="trackedEntities", uids=uids, async_mode=async_mode)
     )
     render_webmessage(response, action="deleted")
+    exit_if_refused(response)
 
 
 @event_app.command("delete")
@@ -451,7 +453,7 @@ def event_delete_command(
     yes: Annotated[bool, typer.Option("--yes", "-y", help="Skip confirmation.")] = False,
 ) -> None:
     """Delete events by UID."""
-    from dhis2w_core.cli_output import render_webmessage
+    from dhis2w_core.cli_output import exit_if_refused, render_webmessage
     from dhis2w_core.v41.plugins.tracker import service
 
     if not yes:
@@ -460,6 +462,7 @@ def event_delete_command(
         service.delete_tracker_objects(profile_from_env(), kind="events", uids=uids, async_mode=async_mode)
     )
     render_webmessage(response, action="deleted")
+    exit_if_refused(response)
 
 
 @enrollment_app.command("delete")
@@ -471,7 +474,7 @@ def enrollment_delete_command(
     yes: Annotated[bool, typer.Option("--yes", "-y", help="Skip confirmation.")] = False,
 ) -> None:
     """Delete enrollments by UID (cascades to their events)."""
-    from dhis2w_core.cli_output import render_webmessage
+    from dhis2w_core.cli_output import exit_if_refused, render_webmessage
     from dhis2w_core.v41.plugins.tracker import service
 
     if not yes:
@@ -483,6 +486,7 @@ def enrollment_delete_command(
         service.delete_tracker_objects(profile_from_env(), kind="enrollments", uids=uids, async_mode=async_mode)
     )
     render_webmessage(response, action="deleted")
+    exit_if_refused(response)
 
 
 def _parse_kv(values: list[str], *, flag_name: str) -> dict[str, str]:

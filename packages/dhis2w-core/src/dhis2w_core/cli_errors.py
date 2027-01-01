@@ -122,7 +122,7 @@ def _render_api_error(exc: Dhis2ApiError) -> NoReturn:
     envelope = exc.web_message
     detail = exc.message or ""
     body_msg = envelope.message if envelope and envelope.message else _extract_body_message(exc.body)
-    if body_msg:
+    if body_msg and body_msg not in detail:
         detail = f"{detail}: {body_msg}" if detail else body_msg
     extras = _webmessage_detail_lines(envelope) if envelope else []
     # Render the Rich conflict table BEFORE calling `_render` — the latter is
@@ -133,6 +133,7 @@ def _render_api_error(exc: Dhis2ApiError) -> NoReturn:
             from dhis2w_core.cli_output import render_conflicts
 
             render_conflicts(rows)
+            detail = detail or f"{len(rows)} error{'' if len(rows) == 1 else 's'} reported, listed above"
     _render(f"DHIS2 API error ({exc.status_code})", detail or "(no further detail)", extras=extras)
 
 

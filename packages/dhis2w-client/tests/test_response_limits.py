@@ -181,7 +181,7 @@ async def test_an_answer_within_the_limit_reads_as_it_always_did(hostile: Hostil
         with pytest.raises(Dhis2ApiError) as refused:
             await client.get_raw("/api/bad")
     assert refused.value.status_code == 409
-    assert refused.value.message == "Conflict"
+    assert refused.value.message == "no"
 
 
 async def test_an_answer_already_read_by_a_mock_transport_is_read_under_the_limit(

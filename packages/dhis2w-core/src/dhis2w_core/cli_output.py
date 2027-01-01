@@ -164,6 +164,16 @@ def render_webmessage(
             render_conflicts(rows, limit=max_conflicts)
 
 
+def exit_if_refused(envelope: WebMessageLike) -> None:
+    """Exit 1 when the import left out some of what it was sent, so a script does not read it as done.
+
+    A tracker import that keeps the valid objects and refuses the rest is answered with HTTP 200.
+    """
+    counts = envelope.import_count()
+    if (counts is not None and counts.ignored) or envelope.conflict_rows():
+        raise typer.Exit(1)
+
+
 def render_conflicts(rows: Sequence[ConflictRowLike], *, limit: int = 25, console: Console | None = None) -> None:
     """Render a list of `ConflictRow` as a Rich table grouped by resource + errorCode.
 

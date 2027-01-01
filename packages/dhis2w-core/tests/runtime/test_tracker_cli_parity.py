@@ -229,6 +229,45 @@ def test_tracker_push_cli_parity(
     assert "pushed" in result.output
 
 
+#: What `/api/tracker` answers, with HTTP 200, when it stored one object and refused another.
+_PARTLY_REFUSED = {
+    "status": "OK",
+    "validationReport": {
+        "errorReports": [
+            {
+                "message": "Could not find OrganisationUnit: `OrgUnit0009`",
+                "errorCode": "E1049",
+                "trackerType": "TRACKED_ENTITY",
+                "uid": "teI01234567",
+            }
+        ],
+        "warningReports": [],
+    },
+    "stats": {"created": 1, "updated": 0, "deleted": 0, "ignored": 1, "total": 2},
+    "bundleReport": {"typeReportMap": {}},
+}
+
+
+def test_tracker_push_reports_what_was_refused(
+    core_version: str, core_profile: None, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A partly refused push prints the counts and the reason, and exits 1, on every version tree."""
+    response = _write_result_classes(core_version).WebMessageResponse.model_validate(_PARTLY_REFUSED)
+    bundle = tmp_path / "bundle.json"
+    bundle.write_text(json.dumps({"trackedEntities": [{"trackedEntity": "teI01234567"}]}), encoding="utf-8")
+    with patch(
+        f"dhis2w_core.{core_version}.plugins.tracker.service.push_tracker",
+        new=AsyncMock(return_value=response),
+    ):
+        app = _build_versioned_app(core_version, monkeypatch)
+        result = CliRunner().invoke(
+            app, ["-p", "probe", "data", "tracker", "push", str(bundle)], env={"COLUMNS": "200"}
+        )
+    assert result.exit_code == 1, result.output
+    assert "pushed: imported=1 updated=0 ignored=1 deleted=0" in result.output
+    assert "E1049" in result.output
+
+
 def test_tracker_delete_cli_parity(core_version: str, core_profile: None, monkeypatch: pytest.MonkeyPatch) -> None:
     """`d2w data tracker delete <uid>` renders the delete response on every version tree."""
     response = _write_result_classes(core_version).WebMessageResponse.model_validate(

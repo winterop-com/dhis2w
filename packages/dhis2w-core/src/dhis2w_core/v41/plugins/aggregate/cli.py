@@ -108,19 +108,23 @@ def push_command(
         str | None, typer.Option("--strategy", help="CREATE | UPDATE | CREATE_AND_UPDATE | DELETE")
     ] = None,
 ) -> None:
-    """Bulk push data values from a JSON file."""
-    from dhis2w_client.v41 import DataValue
+    """Bulk push data values from a JSON file.
+
+    What the file states for the whole set is sent with the values: the attribute option combo,
+    the completion date and the id schemes. An option given here wins over the file, and a file
+    marked `"dryRun": true` is checked without being stored.
+    """
+    from dhis2w_client.v41 import DataValue, DataValueSet
 
     from dhis2w_core.v41.plugins.aggregate import service
 
     loaded: Any = json.loads(file.read_text(encoding="utf-8"))
+    envelope: DataValueSet | None = None
     if isinstance(loaded, list):
         raw_rows = loaded
     elif isinstance(loaded, dict) and isinstance(loaded.get("dataValues"), list):
         raw_rows = loaded["dataValues"]
-        data_set = data_set or loaded.get("dataSet")
-        period = period or loaded.get("period")
-        org_unit = org_unit or loaded.get("orgUnit")
+        envelope = DataValueSet.model_validate({key: value for key, value in loaded.items() if key != "dataValues"})
     else:
         raise typer.BadParameter("file must contain a dataValues array or an envelope with dataValues[]")
     data_values = [DataValue.model_validate(row) for row in raw_rows]
@@ -134,8 +138,11 @@ def push_command(
             org_unit=org_unit,
             dry_run=dry_run,
             import_strategy=import_strategy,
+            envelope=envelope,
         )
     )
+    if dry_run or (envelope is not None and envelope.dryRun):
+        typer.echo("dry run: DHIS2 checked the values and stored nothing", err=True)
     render_webmessage(response, action="pushed")
 
 

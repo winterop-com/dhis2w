@@ -275,6 +275,16 @@ await mcp.call_tool("data_tracker_push", {
 
 Any key can be omitted. Nested enrollments/events inside a tracked entity are allowed — the tracker import pipeline unwraps them.
 
+## What a push reports
+
+`d2w data tracker push` and the three `delete` commands print what DHIS2 created, updated, ignored and deleted, and list every refused object with its error code and message:
+
+```
+pushed: imported=1 updated=0 ignored=1 deleted=0
+```
+
+They exit 1 when anything was refused. With `--atomic OBJECT`, DHIS2 stores the valid objects and answers HTTP 200 even though it left others out, so a script should read the exit code rather than assume the whole bundle landed. From Python, `response.import_count()`, `response.conflict_rows()` and `response.tracker_report()` give the same.
+
 ## Async import
 
 For bundles larger than ~10k objects, use `async_mode=True`. The server returns a job reference immediately; poll `/api/system/tasks/TRACKER_IMPORT_JOB/{taskId}` for progress. A future helper will wrap the poll loop.

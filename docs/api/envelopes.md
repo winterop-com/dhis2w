@@ -18,6 +18,8 @@ What you read off it:
 - `envelope.message` — a one-line human description (often duplicates `httpStatusCode`'s reason phrase).
 - `envelope.import_count()` — convenience accessor on `WebMessageResponse` that walks the typed response into a `ImportCount` (imported / updated / ignored / deleted) without dict navigation.
 - `envelope.response.conflicts` — list of `Conflict`s with per-row error messages. Empty on `status="OK"`.
+- `envelope.tracker_report()` — the `TrackerImportReport` of a synchronous `POST /api/tracker`, which DHIS2 puts at the top level of the answer rather than in `response`; `None` for any other write. `import_count()` and `conflict_rows()` read it too.
+- `envelope.conflict_rows()` — every refusal as one uniform row (resource, UID, error code, message), whichever of the three shapes DHIS2 used.
 - `envelope.response.typeReports` — per-resource breakdown (e.g. how many DataElements vs DataSets vs OrgUnits landed in a metadata bundle).
 
 ## Worked example — write + branch on envelope
