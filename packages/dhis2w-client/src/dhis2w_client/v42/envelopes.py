@@ -39,6 +39,7 @@ from dhis2w_client.generated.v42.oas import (
     ImportReport,
     ObjectReport,
     Stats,
+    TrackerImportReport,
     TypeReport,
     WebMessage,
 )
@@ -145,6 +146,15 @@ class WebMessageResponse(WebMessage):
         `response.imported` / `response.updated` / ...; others nest them under
         `response.importCount = {...}`. Both reach the same parsed model.
         """
+        tracker = self.tracker_report()
+        if tracker is not None:
+            stats = tracker.stats
+            return ImportCount(
+                imported=(stats.created if stats else None) or 0,
+                updated=(stats.updated if stats else None) or 0,
+                ignored=(stats.ignored if stats else None) or 0,
+                deleted=(stats.deleted if stats else None) or 0,
+            )
         if not self.response:
             return None
         nested = self.response.get("importCount")
@@ -155,6 +165,17 @@ class WebMessageResponse(WebMessage):
     def import_report(self) -> ImportReport | None:
         """Validate `response` as an `ImportReport` — useful after metadata bulk imports."""
         return ImportReport.model_validate(self.response) if self.response else None
+
+    def tracker_report(self) -> TrackerImportReport | None:
+        """Read the envelope as a `TrackerImportReport`, or `None` when it is not one.
+
+        A synchronous `POST /api/tracker` answers with the report itself, `stats` and
+        `validationReport` at the top level, where every other write nests its payload in `response`.
+        """
+        body = self.model_extra or {}
+        if "validationReport" not in body and "bundleReport" not in body:
+            return None
+        return TrackerImportReport.model_validate({**body, "status": self.status, "message": self.message})
 
     def conflicts(self) -> list[Conflict]:
         """Pull `response.conflicts[]` — per-row rejections from a data-value or tracker import.
@@ -187,7 +208,7 @@ class WebMessageResponse(WebMessage):
         Empty list on a clean response. The flat list is stable across the
         two input shapes so CLI renderers can print one Rich table.
         """
-        return [*self._flat_conflict_rows(), *self._metadata_error_rows()]
+        return [*self._flat_conflict_rows(), *self._metadata_error_rows(), *self._tracker_error_rows()]
 
     def _flat_conflict_rows(self) -> list[ConflictRow]:
         """Surface `response.conflicts[]` — the data-value / tracker shape."""
@@ -250,6 +271,21 @@ class WebMessageResponse(WebMessage):
                         ),
                     )
         return rows
+
+    def _tracker_error_rows(self) -> list[ConflictRow]:
+        """Surface `validationReport.errorReports[]` — one row per tracker object DHIS2 refused."""
+        tracker = self.tracker_report()
+        if tracker is None or tracker.validationReport is None:
+            return []
+        return [
+            ConflictRow(
+                resource=error.trackerType,
+                uid=error.uid,
+                error_code=error.errorCode,
+                message=error.message,
+            )
+            for error in tracker.validationReport.errorReports or []
+        ]
 
     def rejected_indexes(self) -> list[int]:
         """Pull `response.rejectedIndexes[]` — payload-array indexes DHIS2 refused to import."""

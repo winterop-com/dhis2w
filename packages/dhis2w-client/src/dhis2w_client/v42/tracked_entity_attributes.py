@@ -23,6 +23,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, cast
 
+from dhis2w_client._owned import owned_with_changes
 from dhis2w_client.generated.v42.enums import AggregationType, ValueType
 from dhis2w_client.generated.v42.schemas import TrackedEntityAttribute
 
@@ -146,7 +147,7 @@ class TrackedEntityAttributesAccessor:
         """PUT an edited TrackedEntityAttribute back. `attribute.id` must be set."""
         if not attribute.id:
             raise ValueError("update requires attribute.id to be set")
-        body = attribute.model_dump(by_alias=True, exclude_none=True, mode="json")
+        body = await owned_with_changes(self._client, f"/api/trackedEntityAttributes/{attribute.id}", attribute)
         await self._client.put_raw(f"/api/trackedEntityAttributes/{attribute.id}", body=body)
         return await self.get(attribute.id)
 
@@ -162,16 +163,16 @@ class TrackedEntityAttributesAccessor:
         """Partial-update shortcut — read, mutate the label fields, PUT."""
         if name is None and short_name is None and form_name is None and description is None:
             raise ValueError("rename requires at least one of name / short_name / form_name / description")
-        current = await self.get(uid)
+        changes = TrackedEntityAttribute(id=uid)
         if name is not None:
-            current.name = name
+            changes.name = name
         if short_name is not None:
-            current.shortName = short_name
+            changes.shortName = short_name
         if form_name is not None:
-            current.formName = form_name
+            changes.formName = form_name
         if description is not None:
-            current.description = description
-        return await self.update(current)
+            changes.description = description
+        return await self.update(changes)
 
     async def delete(self, uid: str) -> None:
         """Delete a TrackedEntityAttribute — DHIS2 rejects deletes on TEAs wired into a TET or program."""

@@ -27,6 +27,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, cast
 
+from dhis2w_client._owned import owned_with_changes
 from dhis2w_client.generated.v41.enums import Importance, MissingValueStrategy, Operator
 from dhis2w_client.generated.v41.schemas import ValidationRule
 from dhis2w_client.v41.envelopes import WebMessageResponse
@@ -145,7 +146,7 @@ class ValidationRulesAccessor:
         """PUT an edited ValidationRule back. `rule.id` must be set."""
         if not rule.id:
             raise ValueError("update requires rule.id to be set")
-        body = rule.model_dump(by_alias=True, exclude_none=True, mode="json")
+        body = await owned_with_changes(self._client, f"/api/validationRules/{rule.id}", rule)
         await self._client.put_raw(f"/api/validationRules/{rule.id}", body=body)
         return await self.get(rule.id)
 
@@ -160,14 +161,14 @@ class ValidationRulesAccessor:
         """Partial-update shortcut — read, mutate the label fields, PUT."""
         if name is None and short_name is None and description is None:
             raise ValueError("rename requires at least one of name / short_name / description")
-        current = await self.get(uid)
+        changes = ValidationRule(id=uid)
         if name is not None:
-            current.name = name
+            changes.name = name
         if short_name is not None:
-            current.shortName = short_name
+            changes.shortName = short_name
         if description is not None:
-            current.description = description
-        return await self.update(current)
+            changes.description = description
+        return await self.update(changes)
 
     async def delete(self, uid: str) -> None:
         """Delete a ValidationRule — DHIS2 removes any outstanding results it had raised."""

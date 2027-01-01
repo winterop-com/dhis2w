@@ -24,6 +24,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from dhis2w_client._owned import owned_with_changes
 from dhis2w_client.generated.v42.schemas import Category
 from dhis2w_client.v42._collection import parse_collection
 from dhis2w_client.v42.envelopes import WebMessageResponse
@@ -104,7 +105,7 @@ class CategoriesAccessor:
         """PUT an edited Category back. `category.id` must be set."""
         if not category.id:
             raise ValueError("update requires category.id to be set")
-        body = category.model_dump(by_alias=True, exclude_none=True, mode="json")
+        body = await owned_with_changes(self._client, f"/api/categories/{category.id}", category)
         await self._client.put_raw(f"/api/categories/{category.id}", body=body)
         return await self.get(category.id)
 
@@ -119,14 +120,14 @@ class CategoriesAccessor:
         """Partial-update the label fields — read, mutate, PUT."""
         if name is None and short_name is None and description is None:
             raise ValueError("rename requires at least one of name / short_name / description")
-        current = await self.get(uid)
+        changes = Category(id=uid)
         if name is not None:
-            current.name = name
+            changes.name = name
         if short_name is not None:
-            current.shortName = short_name
+            changes.shortName = short_name
         if description is not None:
-            current.description = description
-        return await self.update(current)
+            changes.description = description
+        return await self.update(changes)
 
     async def add_option(self, uid: str, option_uid: str) -> None:
         """Append a CategoryOption to this Category's ordered membership.

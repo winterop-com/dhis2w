@@ -29,6 +29,7 @@ from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel, ConfigDict
 
+from dhis2w_client._owned import OWNER_FIELDS
 from dhis2w_client.generated.v42.common import Reference
 from dhis2w_client.generated.v42.schemas import Option, OptionSet
 from dhis2w_client.v42._collection import parse_collection
@@ -113,8 +114,6 @@ class OptionSetsAccessor:
         so a set with 10,000 options still returns in one call. DHIS2
         enforces a practical ceiling on option-set size — if you're
         hitting it, use the generated accessor with explicit paging.
-        Fields include `attributeValues` so `upsert_options` can preserve
-        them when updating an option's name or sort order.
         """
         raw = await self._client.get_raw(
             "/api/options",
@@ -181,10 +180,12 @@ class OptionSetsAccessor:
         ETL pipelines where the spec is a partial refresh rather than a
         full-catalogue replacement.
 
-        `sort_order` on each `OptionSpec` is optional; missing values are
-        filled in with the spec-list index (0-based, matching DHIS2's
-        internal convention). Callers driving a reorder can pin explicit
-        values.
+        `sort_order` on each `OptionSpec` is optional. Left out, an option
+        the set already has keeps its position and a new one goes after the
+        last, in spec order. Callers driving a reorder pin explicit values.
+
+        An updated option keeps everything the spec does not name: its
+        description, style, translations and attribute values.
 
         `dry_run=True` computes the report without writing anything.
         Useful for previewing the effect in CI pipelines.
@@ -193,68 +194,54 @@ class OptionSetsAccessor:
         if duplicates:
             raise ValueError(f"upsert spec has duplicate codes: {sorted(duplicates)}")
 
-        current_options = await self.list_options(option_set_uid)
-        current_by_code = {opt.code: opt for opt in current_options if opt.code is not None}
+        current_options = await self._read_owned_options(option_set_uid)
+        current_by_code = {option["code"]: option for option in current_options if option.get("code") is not None}
         spec_by_code = {entry.code: entry for entry in spec}
 
         added: list[str] = []
         updated: list[str] = []
         skipped: list[str] = []
-        to_create: list[Option] = []
-        to_update: list[Option] = []
+        to_create: list[Option | dict[str, Any]] = []
+        to_update: list[Option | dict[str, Any]] = []
+        taken = [option["sortOrder"] for option in current_options if isinstance(option.get("sortOrder"), int)]
+        taken += [entry.sort_order for entry in spec if entry.sort_order is not None]
+        next_sort_order = max(taken, default=-1) + 1
 
-        for index, entry in enumerate(spec):
+        for entry in spec:
             existing = current_by_code.get(entry.code)
-            desired_sort_order = entry.sort_order if entry.sort_order is not None else index
             if existing is None:
+                sort_order = entry.sort_order
+                if sort_order is None:
+                    sort_order = next_sort_order
+                    next_sort_order += 1
                 to_create.append(
                     Option(
                         id=generate_uid(),
                         code=entry.code,
                         name=entry.name,
-                        sortOrder=desired_sort_order,
+                        sortOrder=sort_order,
                         optionSet=Reference(id=option_set_uid),
                     ),
                 )
                 added.append(entry.code)
                 continue
-            if existing.name == entry.name and existing.sortOrder == desired_sort_order:
+            sort_order = entry.sort_order if entry.sort_order is not None else existing.get("sortOrder")
+            if existing.get("name") == entry.name and existing.get("sortOrder") == sort_order:
                 skipped.append(entry.code)
                 continue
-            existing_id = existing.id
-            if existing_id is None:
-                # Defensive — the generated model types id as `str | None` but
-                # every option fetched from DHIS2 carries one.
-                skipped.append(entry.code)
-                continue
-            # Preserve attributeValues from the current option. A full POST on
-            # `/api/metadata?importStrategy=CREATE_AND_UPDATE` replaces the
-            # object wholesale; if we don't include the existing attribute
-            # values, DHIS2 silently drops them. `list_options` above pulls
-            # them in the fields selector specifically for this merge.
-            attribute_values = getattr(existing, "attributeValues", None)
-            update_kwargs: dict[str, Any] = {
-                "id": existing_id,
-                "code": entry.code,
-                "name": entry.name,
-                "sortOrder": desired_sort_order,
-                "optionSet": Reference(id=option_set_uid),
-            }
-            if attribute_values:
-                update_kwargs["attributeValues"] = attribute_values
-            to_update.append(Option(**update_kwargs))
+            # The import replaces the whole option, so the update carries every property it owns.
+            to_update.append({**existing, "name": entry.name, "sortOrder": sort_order})
             updated.append(entry.code)
 
         removed: list[str] = []
         to_remove_uids: list[str] = []
         if remove_missing:
             for existing in current_options:
-                if existing.code is None or existing.id is None:
+                code = existing.get("code")
+                if code is None or code in spec_by_code:
                     continue
-                if existing.code in spec_by_code:
-                    continue
-                to_remove_uids.append(existing.id)
-                removed.append(existing.code)
+                to_remove_uids.append(existing["id"])
+                removed.append(code)
 
         if not dry_run:
             bulk_writes = to_create + to_update
@@ -278,6 +265,19 @@ class OptionSetsAccessor:
             skipped=skipped,
             dry_run=dry_run,
         )
+
+    async def _read_owned_options(self, option_set_uid: str) -> list[dict[str, Any]]:
+        """Read every option of a set with every property it owns, ordered by `sortOrder`."""
+        raw = await self._client.get_raw(
+            "/api/options",
+            params={
+                "filter": f"optionSet.id:eq:{option_set_uid}",
+                "fields": OWNER_FIELDS,
+                "order": "sortOrder:asc",
+                "paging": "false",
+            },
+        )
+        return [row for row in raw.get("options") or [] if isinstance(row, dict)]
 
     @staticmethod
     def _duplicate_codes(spec: Sequence[OptionSpec]) -> set[str]:

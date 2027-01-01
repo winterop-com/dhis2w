@@ -94,16 +94,27 @@ async def push_data_values(
     dry_run: bool = False,
     preheat_cache: bool = True,
     import_strategy: str | None = None,
+    envelope: DataValueSet | None = None,
 ) -> WebMessageResponse:
     """Bulk push typed `DataValue` rows via POST /api/dataValueSets.
 
     `import_strategy` can be CREATE, UPDATE, CREATE_AND_UPDATE, DELETE (DHIS2 defaults
     to CREATE_AND_UPDATE). `dry_run=True` validates without writing. Use
     `response.import_count()` to get the typed ImportCount counters.
+
+    `envelope` carries what holds for the whole set: its attribute option combo,
+    completion date and id schemes, and its `dataSet` / `period` / `orgUnit` where
+    the arguments name none. An envelope marked `dryRun` is a dry run, and a dry run
+    leaves the completion date out.
     """
-    body: dict[str, Any] = {
-        "dataValues": [row.model_dump(by_alias=True, exclude_none=True, mode="json") for row in data_values]
-    }
+    body: dict[str, Any] = {}
+    if envelope is not None:
+        body = envelope.model_dump(by_alias=True, exclude={"dataValues", "dryRun"}, exclude_none=True, mode="json")
+        dry_run = dry_run or bool(envelope.dryRun)
+        if dry_run:
+            # A dry run still registers the data set as complete when it carries a date (DHIS2_ISSUES.md #78).
+            body.pop("completeDate", None)
+    body["dataValues"] = [row.model_dump(by_alias=True, exclude_none=True, mode="json") for row in data_values]
     if data_set is not None:
         body["dataSet"] = data_set
     if period is not None:

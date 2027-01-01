@@ -29,6 +29,8 @@ Same reason as `Visualization`: a direct `PUT /api/maps/{uid}` with nested `mapV
 
 `POST /api/maps` is the same trap on all three majors: it accepts the payload, returns a UID, and drops each layer's `organisationUnits`, `organisationUnitLevels` and `dataDimensionItems`, leaving a map whose layers reference nothing. The metadata importer keeps them. `POST /api/mapViews` is not a route DHIS2 serves — it answers 405 — so a layer is never created on its own; it is always nested under the map the importer writes. DHIS2_ISSUES.md #114 carries the repro on each major.
 
+`clone()` takes the same path and copies every property of every layer. The exception is a map with a layer on a fixed period: the importer cannot store that period (DHIS2_ISSUES.md #138), so the copy is posted to `/api/maps` with each layer described by its `columns` / `rows` / `filters` axes, the form in which that endpoint keeps the references.
+
 ## Related
 
 - [Visualizations + dashboards](visualizations.md) — maps share the same dimension model (`dx`, `pe`, `ou`) as visualizations; same analytics query drives both.

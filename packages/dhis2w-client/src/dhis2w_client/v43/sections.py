@@ -24,6 +24,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, cast
 
+from dhis2w_client._owned import owned_with_changes, read_owned
 from dhis2w_client.generated.v43.schemas import Section
 
 if TYPE_CHECKING:
@@ -130,7 +131,7 @@ class SectionsAccessor:
         """PUT an edited Section back. `section.id` must be set."""
         if not section.id:
             raise ValueError("update requires section.id to be set")
-        body = section.model_dump(by_alias=True, exclude_none=True, mode="json")
+        body = await owned_with_changes(self._client, f"/api/sections/{section.id}", section)
         await self._client.put_raw(f"/api/sections/{section.id}", body=body)
         return await self.get(section.id)
 
@@ -145,14 +146,14 @@ class SectionsAccessor:
         """Partial-update shortcut — read, mutate label / order, PUT."""
         if name is None and description is None and sort_order is None:
             raise ValueError("rename requires at least one of name / description / sort_order")
-        current = await self.get(uid)
+        changes = Section(id=uid)
         if name is not None:
-            current.name = name
+            changes.name = name
         if description is not None:
-            current.description = description
+            changes.description = description
         if sort_order is not None:
-            current.sortOrder = sort_order
-        return await self.update(current)
+            changes.sortOrder = sort_order
+        return await self.update(changes)
 
     async def add_element(
         self,
@@ -166,11 +167,10 @@ class SectionsAccessor:
         DHIS2 preserves the order of `dataElements[]` for data-entry
         rendering. `position` is 0-indexed; omit to append.
         """
-        current = await self.get(section_uid)
-        raw = current.model_dump(by_alias=True, exclude_none=True, mode="json")
+        raw = await read_owned(self._client, f"/api/sections/{section_uid}")
         existing_ids = [ref.get("id") for ref in (raw.get("dataElements") or []) if isinstance(ref, dict)]
         if data_element_uid in existing_ids:
-            return current
+            return await self.get(section_uid)
         refs = [{"id": ref_id} for ref_id in existing_ids if ref_id]
         if position is None or position >= len(refs):
             refs.append({"id": data_element_uid})
@@ -182,12 +182,11 @@ class SectionsAccessor:
 
     async def remove_element(self, section_uid: str, data_element_uid: str) -> Section:
         """Remove a DataElement from the Section without touching the DataSet."""
-        current = await self.get(section_uid)
-        raw = current.model_dump(by_alias=True, exclude_none=True, mode="json")
+        raw = await read_owned(self._client, f"/api/sections/{section_uid}")
         existing_ids = [ref.get("id") for ref in (raw.get("dataElements") or []) if isinstance(ref, dict)]
         filtered = [ref_id for ref_id in existing_ids if ref_id and ref_id != data_element_uid]
         if len(filtered) == len(existing_ids):
-            return current
+            return await self.get(section_uid)
         raw["dataElements"] = [{"id": ref_id} for ref_id in filtered]
         await self._client.put_raw(f"/api/sections/{section_uid}", body=raw)
         return await self.get(section_uid)
@@ -199,8 +198,7 @@ class SectionsAccessor:
         UIDs aren't checked against the parent DataSet here — a
         subsequent render or validation run catches the inconsistency.
         """
-        current = await self.get(section_uid)
-        raw = current.model_dump(by_alias=True, exclude_none=True, mode="json")
+        raw = await read_owned(self._client, f"/api/sections/{section_uid}")
         raw["dataElements"] = [{"id": ref_id} for ref_id in data_element_uids]
         await self._client.put_raw(f"/api/sections/{section_uid}", body=raw)
         return await self.get(section_uid)

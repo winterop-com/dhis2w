@@ -888,7 +888,7 @@ class Dhis2Client:
                     body = response.text
                 raise Dhis2ApiError(
                     status_code=response.status_code,
-                    message=response.reason_phrase or _body_message(body),
+                    message=_body_message(body) or response.reason_phrase,
                     body=body,
                 )
         return response

@@ -155,8 +155,8 @@ mounted through the external entry-point mechanism when the pack is installed.
 | **metadata** | List, get, create, patch, delete all resource types. Bulk import/export, filter DSL, sharing, cross-resource search, usage reverse-lookup, bundle diff/merge across profiles. |
 | **schema** | Generated-model introspection: describe any metadata or instance-side type's fields (prefers the OpenAPI tree). |
 | **data** | Router to aggregate + tracker subdomains. |
-| **aggregate** | Data value fetch, push, set, delete. Bulk import with `importStrategy` and dry-run. |
-| **tracker** | Tracked entities, enrollments, events, relationships. Register, enroll, create events, list outstanding follow-ups. |
+| **aggregate** | Data value fetch, push, set, delete. Bulk import with `importStrategy` and dry-run, honouring what the file states for the whole set. |
+| **tracker** | Tracked entities, enrollments, events, relationships. Register, enroll, create events, list outstanding follow-ups. A push reports every refused object and exits 1. |
 | **analytics** | Aggregated, event, enrollment, and tracked-entity queries. Outlier detection. |
 | **user** | List, get, invite, reinvite, reset-password. Mounts `group` and `role` sub-apps. |
 | **user-group** | CRUD + member management + sharing (mounted as `d2w user group`). |

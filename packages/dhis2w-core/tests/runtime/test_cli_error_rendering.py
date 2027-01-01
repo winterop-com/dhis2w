@@ -225,3 +225,42 @@ def test_renders_one_error_line_per_diagnostic(
         "error: fhir.toml: unknown key 'strict_code' in [serve]",
         "  did you mean 'strict_codes'?",
     ]
+
+
+_TRACKER_409 = {
+    "status": "ERROR",
+    "validationReport": {
+        "errorReports": [
+            {"message": "Could not find OrganisationUnit", "errorCode": "E1049", "trackerType": "EVENT", "uid": "e1"}
+        ]
+    },
+    "stats": {"created": 0, "updated": 0, "deleted": 0, "ignored": 1, "total": 1},
+}
+
+
+def test_a_refused_tracker_import_names_the_reason(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A tracker refusal carries no message of its own, so the error line points at the reported rows."""
+    app = _app_raising(Dhis2ApiError(status_code=409, message="", body=_TRACKER_409))
+    monkeypatch.setattr(sys, "argv", ["d2w"])
+    with pytest.raises(SystemExit) as stopped:
+        run_app(app)
+    assert stopped.value.code == 1
+    captured = capsys.readouterr()
+    assert "1 error reported, listed above" in captured.err
+    assert "ignored=1" in captured.err
+    assert "E1049" in captured.out
+
+
+def test_a_message_dhis2_sent_is_printed_once(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The exception message and the body carry the same sentence, which reads once on the error line."""
+    app = _app_raising(
+        Dhis2ApiError(status_code=409, message="Period is invalid", body={"message": "Period is invalid"})
+    )
+    monkeypatch.setattr(sys, "argv", ["d2w"])
+    with pytest.raises(SystemExit):
+        run_app(app)
+    assert capsys.readouterr().err.count("Period is invalid") == 1

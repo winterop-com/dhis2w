@@ -10,6 +10,21 @@ Three accessors on `Dhis2Client` for the DataElement triple, matching the canoni
 
 Generic CRUD is still available on the generated accessors (`client.resources.data_elements` + friends). The hand-written accessors layer the keyword-arg creation shapes, partial-update renames, and per-item membership shortcuts that production flows reach for every day.
 
+## An edit keeps what it does not name
+
+DHIS2 replaces the whole object on a `PUT`: a property the body leaves out is reset, sharing and translations included. Every hand-written `rename`, `set_*`, `add_*`, `remove_*`, `reorder`, `move` and `update`, on this accessor and on every other metadata accessor, therefore reads the object with `fields=:owner` first and changes only what the call names.
+
+`update(model)` follows the same rule, so a model that came from `get()`, which reads a selection of fields, is safe to hand back. A field the model never set keeps its stored value, and a field set to `None` is cleared:
+
+```python
+element = await client.data_elements.get("fbfJHSPpUQD")
+element.name = "Penta1 doses given"
+element.description = None  # clears the description
+await client.data_elements.update(element)  # sharing, translations and style stay as they were
+```
+
+A list on the model is the whole list: a row left out is removed. The generated `client.resources.data_elements.update(...)` sends exactly the body it is given.
+
 ## No `*Spec` builder
 
 Same design decision as the organisation-unit surface: keyword args on the accessor rather than a spec-over-model hop. `client.data_elements.create(name=..., value_type=..., ...)` dumps a plain dict at the HTTP boundary. The DataElement wire shape doesn't need transformation work (no chart-type-aware placement, no enum fan-out, no inline children with synthesised UIDs), so kwargs are the right call here — see the [Legend sets doc](legend-sets.md#legendsetspec-legendspec-the-builder-pattern) for the rule on when reaching for a `*Spec` is the right shape.

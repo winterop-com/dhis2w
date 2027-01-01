@@ -24,6 +24,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from dhis2w_client._owned import owned_with_changes, read_owned
 from dhis2w_client.generated.v42.schemas import TrackedEntityType
 
 if TYPE_CHECKING:
@@ -120,7 +121,7 @@ class TrackedEntityTypesAccessor:
         """PUT an edited TrackedEntityType back. `tet.id` must be set."""
         if not tet.id:
             raise ValueError("update requires tet.id to be set")
-        body = tet.model_dump(by_alias=True, exclude_none=True, mode="json")
+        body = await owned_with_changes(self._client, f"/api/trackedEntityTypes/{tet.id}", tet)
         _strip_self_ref_from_teta(body)
         await self._client.put_raw(f"/api/trackedEntityTypes/{tet.id}", body=body)
         return await self.get(tet.id)
@@ -137,16 +138,16 @@ class TrackedEntityTypesAccessor:
         """Partial-update shortcut — read, mutate the label fields, PUT."""
         if name is None and short_name is None and form_name is None and description is None:
             raise ValueError("rename requires at least one of name / short_name / form_name / description")
-        current = await self.get(uid)
+        changes = TrackedEntityType(id=uid)
         if name is not None:
-            current.name = name
+            changes.name = name
         if short_name is not None:
-            current.shortName = short_name
+            changes.shortName = short_name
         if form_name is not None:
-            current.formName = form_name
+            changes.formName = form_name
         if description is not None:
-            current.description = description
-        return await self.update(current)
+            changes.description = description
+        return await self.update(changes)
 
     async def add_attribute(
         self,
@@ -163,8 +164,7 @@ class TrackedEntityTypesAccessor:
         nested join object — the accessor round-trips the full TET,
         appends a new entry, and PUTs it back.
         """
-        current = await self.get(tet_uid)
-        raw = current.model_dump(by_alias=True, exclude_none=True, mode="json")
+        raw = await read_owned(self._client, f"/api/trackedEntityTypes/{tet_uid}")
         _strip_self_ref_from_teta(raw)
         existing = raw.get("trackedEntityTypeAttributes") or []
         if any(
@@ -172,7 +172,7 @@ class TrackedEntityTypesAccessor:
             for entry in existing
             if isinstance(entry, dict)
         ):
-            return current
+            return await self.get(tet_uid)
         existing.append(
             {
                 "trackedEntityAttribute": {"id": attribute_uid},
@@ -187,8 +187,7 @@ class TrackedEntityTypesAccessor:
 
     async def remove_attribute(self, tet_uid: str, attribute_uid: str) -> TrackedEntityType:
         """Drop a TrackedEntityAttribute from the TET's link table."""
-        current = await self.get(tet_uid)
-        raw = current.model_dump(by_alias=True, exclude_none=True, mode="json")
+        raw = await read_owned(self._client, f"/api/trackedEntityTypes/{tet_uid}")
         _strip_self_ref_from_teta(raw)
         existing = raw.get("trackedEntityTypeAttributes") or []
         filtered = [
@@ -197,7 +196,7 @@ class TrackedEntityTypesAccessor:
             if isinstance(entry, dict) and (entry.get("trackedEntityAttribute") or {}).get("id") != attribute_uid
         ]
         if len(filtered) == len(existing):
-            return current
+            return await self.get(tet_uid)
         raw["trackedEntityTypeAttributes"] = filtered
         await self._client.put_raw(f"/api/trackedEntityTypes/{tet_uid}", body=raw)
         return await self.get(tet_uid)

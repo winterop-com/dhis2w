@@ -95,3 +95,21 @@ def test_aggregate_push_cli_parity(
         result = CliRunner().invoke(app, ["-p", "probe", "data", "aggregate", "push", str(payload), "--dry-run"])
     assert result.exit_code == 0, result.output
     assert "pushed" in result.output
+
+
+def test_aggregate_push_honours_a_file_marked_dry_run(
+    core_version: str, core_profile: None, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """A file with `"dryRun": true` reaches the service as a dry run, and the output says nothing was stored."""
+    wmr_cls = import_module(f"dhis2w_client.{core_version}").WebMessageResponse
+    push = AsyncMock(return_value=wmr_cls.model_validate({"status": "OK", "httpStatusCode": 200}))
+    payload = tmp_path / "values.json"
+    payload.write_text('{"dryRun": true, "attributeOptionCombo": "AttrCombo01", "dataValues": []}', encoding="utf-8")
+    with patch(f"dhis2w_core.{core_version}.plugins.aggregate.service.push_data_values", new=push):
+        app = _build_versioned_app(core_version, monkeypatch)
+        result = CliRunner().invoke(app, ["-p", "probe", "data", "aggregate", "push", str(payload)])
+    assert result.exit_code == 0, result.output
+    assert "stored nothing" in result.output
+    envelope = push.await_args_list[0].kwargs["envelope"]
+    assert envelope.dryRun is True
+    assert envelope.attributeOptionCombo == "AttrCombo01"

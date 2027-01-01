@@ -25,6 +25,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, cast
 
+from dhis2w_client._owned import owned_with_changes
 from dhis2w_client.generated.v41.common import Reference
 from dhis2w_client.generated.v41.enums import AnalyticsType
 from dhis2w_client.generated.v41.schemas import ProgramIndicator
@@ -135,7 +136,7 @@ class ProgramIndicatorsAccessor:
         """PUT an edited ProgramIndicator back. `pi.id` must be set."""
         if not pi.id:
             raise ValueError("update requires pi.id to be set")
-        body = pi.model_dump(by_alias=True, exclude_none=True, mode="json")
+        body = await owned_with_changes(self._client, f"/api/programIndicators/{pi.id}", pi)
         await self._client.put_raw(f"/api/programIndicators/{pi.id}", body=body)
         return await self.get(pi.id)
 
@@ -150,20 +151,20 @@ class ProgramIndicatorsAccessor:
         """Partial-update the label fields — read, mutate, PUT."""
         if name is None and short_name is None and description is None:
             raise ValueError("rename requires at least one of name / short_name / description")
-        current = await self.get(uid)
+        changes = ProgramIndicator(id=uid)
         if name is not None:
-            current.name = name
+            changes.name = name
         if short_name is not None:
-            current.shortName = short_name
+            changes.shortName = short_name
         if description is not None:
-            current.description = description
-        return await self.update(current)
+            changes.description = description
+        return await self.update(changes)
 
     async def set_legend_sets(self, uid: str, *, legend_set_uids: list[str]) -> ProgramIndicator:
         """Replace the legend-set refs on one ProgramIndicator."""
-        current = await self.get(uid)
-        current.legendSets = [Reference(id=ref).model_dump(by_alias=True, exclude_none=True) for ref in legend_set_uids]
-        return await self.update(current)
+        changes = ProgramIndicator(id=uid)
+        changes.legendSets = [Reference(id=ref).model_dump(by_alias=True, exclude_none=True) for ref in legend_set_uids]
+        return await self.update(changes)
 
     async def validate_expression(self, expression: str) -> ExpressionDescription:
         """Parse-check a program-indicator expression via DHIS2's validator.

@@ -46,6 +46,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, cast
 
+from dhis2w_client._owned import owned_with_changes, read_owned
 from dhis2w_client.generated.v43.enums import ProgramType
 from dhis2w_client.generated.v43.schemas import Program
 
@@ -204,7 +205,7 @@ class ProgramsAccessor:
         """
         if not program.id:
             raise ValueError("update requires program.id to be set")
-        body = program.model_dump(by_alias=True, exclude_none=True, mode="json")
+        body = await owned_with_changes(self._client, f"/api/programs/{program.id}", program)
         _strip_self_ref_from_ptea(body)
         await self._client.put_raw(f"/api/programs/{program.id}", body=body, params={"mergeMode": "REPLACE"})
         return await self.get(program.id)
@@ -221,16 +222,16 @@ class ProgramsAccessor:
         """Partial-update shortcut — read, mutate the label fields, PUT."""
         if name is None and short_name is None and form_name is None and description is None:
             raise ValueError("rename requires at least one of name / short_name / form_name / description")
-        current = await self.get(uid)
+        changes = Program(id=uid)
         if name is not None:
-            current.name = name
+            changes.name = name
         if short_name is not None:
-            current.shortName = short_name
+            changes.shortName = short_name
         if form_name is not None:
-            current.formName = form_name
+            changes.formName = form_name
         if description is not None:
-            current.description = description
-        return await self.update(current)
+            changes.description = description
+        return await self.update(changes)
 
     async def set_labels(
         self,
@@ -297,8 +298,7 @@ class ProgramsAccessor:
         DHIS2 import conflict. `mergeMode=REPLACE` is always set so
         existing PUT semantics on nested lists hold.
         """
-        current = await self.get(uid)
-        raw = current.model_dump(by_alias=True, exclude_none=True, mode="json")
+        raw = await read_owned(self._client, f"/api/programs/{uid}")
         _strip_self_ref_from_ptea(raw)
         for key, value in fields.items():
             if value is not None:
@@ -325,8 +325,7 @@ class ProgramsAccessor:
         `allowFutureDate`, `renderOptionsAsRadio`). Idempotent when
         the TEA is already linked — the existing PTEA is left alone.
         """
-        current = await self.get(program_uid)
-        raw = current.model_dump(by_alias=True, exclude_none=True, mode="json")
+        raw = await read_owned(self._client, f"/api/programs/{program_uid}")
         _strip_self_ref_from_ptea(raw)
         existing = raw.get("programTrackedEntityAttributes") or []
         if any(
@@ -334,7 +333,7 @@ class ProgramsAccessor:
             for entry in existing
             if isinstance(entry, dict)
         ):
-            return current
+            return await self.get(program_uid)
         new_entry: dict[str, Any] = {
             "trackedEntityAttribute": {"id": attribute_uid},
             "mandatory": mandatory,
@@ -352,8 +351,7 @@ class ProgramsAccessor:
 
     async def remove_attribute(self, program_uid: str, attribute_uid: str) -> Program:
         """Drop a TrackedEntityAttribute from the Program's enrollment form."""
-        current = await self.get(program_uid)
-        raw = current.model_dump(by_alias=True, exclude_none=True, mode="json")
+        raw = await read_owned(self._client, f"/api/programs/{program_uid}")
         _strip_self_ref_from_ptea(raw)
         existing = raw.get("programTrackedEntityAttributes") or []
         filtered = [
@@ -362,7 +360,7 @@ class ProgramsAccessor:
             if isinstance(entry, dict) and (entry.get("trackedEntityAttribute") or {}).get("id") != attribute_uid
         ]
         if len(filtered) == len(existing):
-            return current
+            return await self.get(program_uid)
         raw["programTrackedEntityAttributes"] = filtered
         await self._client.put_raw(f"/api/programs/{program_uid}", body=raw, params={"mergeMode": "REPLACE"})
         return await self.get(program_uid)

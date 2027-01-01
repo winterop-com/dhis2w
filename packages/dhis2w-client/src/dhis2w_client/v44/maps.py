@@ -57,6 +57,7 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from dhis2w_client._owned import OWNER_FIELDS, content_of
 from dhis2w_client.generated.v44.common import Reference
 from dhis2w_client.generated.v44.enums import AggregationType
 from dhis2w_client.generated.v44.schemas import Map
@@ -75,6 +76,16 @@ _MAP_FIELDS: str = (
     "dataDimensionItems[dataDimensionItemType,dataElement[id,name],"
     "indicator[id,name],programIndicator[id,name]],"
     "rawPeriods,organisationUnits[id,name],organisationUnitLevels]"
+)
+
+
+#: The axes DHIS2 derives from what a layer stores. Imported without their items, they clear it
+#: (DHIS2_ISSUES.md #165).
+_LAYER_AXES = ("columns", "rows", "filters")
+
+#: The axes of a layer as a write takes them.
+_LAYER_AXES_FIELDS = ",".join(
+    f"{axis}[dimension,filter,legendSet[id],programStage[id],items[id,dimensionItemType]]" for axis in _LAYER_AXES
 )
 
 
@@ -301,50 +312,29 @@ class MapsAccessor:
     ) -> Map:
         """Duplicate an existing Map with a fresh UID + new name.
 
-        Copies the viewport + every layer so the clone renders
-        identically. Stripped fields: server-owned (`created`,
-        `lastUpdated`, `createdBy`, `lastUpdatedBy`) and display-computed
-        shortcuts. `mapViews` carry over with fresh UIDs assigned by
-        the importer.
+        Copies the viewport and every property of every layer, so the clone
+        renders identically. The code, sharing, translations and attribute
+        values stay with the source, and the importer assigns each layer an
+        id of its own.
         """
-        source = await self.get(source_uid)
+        fields = f"{OWNER_FIELDS},mapViews[{OWNER_FIELDS},{_LAYER_AXES_FIELDS}]"
+        payload = content_of(await self._client.get_raw(f"/api/maps/{source_uid}", params={"fields": fields}))
         target_uid = new_uid or generate_uid()
-        payload = source.model_dump(by_alias=True, exclude_none=True, mode="json")
-        for owned in (
-            "id",
-            "uid",
-            "created",
-            "lastUpdated",
-            "createdBy",
-            "lastUpdatedBy",
-            "href",
-            "access",
-            "user",
-            "favorites",
-            "favorite",
-            "subscribers",
-            "subscribed",
-            "interpretations",
-            "displayName",
-            "displayDescription",
-            "displayFormName",
-            "displayShortName",
-            "translations",
-        ):
-            payload.pop(owned, None)
         payload["id"] = target_uid
         payload["name"] = new_name
         if new_description is not None:
             payload["description"] = new_description
-        # Strip nested MapView UIDs so the importer mints fresh ones
-        # (keeping the source's UIDs would collide on any re-import).
-        nested_views = payload.get("mapViews") or []
-        scrubbed_views: list[dict[str, Any]] = []
-        for view in nested_views:
-            if isinstance(view, dict):
-                copy = {k: v for k, v in view.items() if k not in ("id", "uid", "created", "lastUpdated")}
-                scrubbed_views.append(copy)
-        payload["mapViews"] = scrubbed_views
+        layers = [content_of(layer) for layer in payload.get("mapViews") or []]
+        payload["mapViews"] = layers
+        # DHIS2 stores a layer's fixed periods only when they come on its axes, and the metadata import
+        # loses the data items of a layer that has axes, so such a map goes to its own endpoint
+        # (DHIS2_ISSUES.md #138). Any other map is imported from the stored properties.
+        if any(layer.get("periods") for layer in layers):
+            await self._client.post("/api/maps", payload, model=WebMessageResponse)
+            return await self.get(target_uid)
+        for layer in layers:
+            for axis in _LAYER_AXES:
+                layer.pop(axis, None)
         await self._client.post(
             "/api/metadata",
             {"maps": [payload]},

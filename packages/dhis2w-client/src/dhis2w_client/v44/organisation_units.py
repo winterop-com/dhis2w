@@ -27,6 +27,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, cast
 
+from dhis2w_client._owned import owned_with_changes
 from dhis2w_client.generated.v44.common import Reference
 from dhis2w_client.generated.v44.schemas import OrganisationUnit
 from dhis2w_client.v44.envelopes import WebMessageResponse
@@ -189,7 +190,7 @@ class OrganisationUnitsAccessor:
         """
         if not unit.id:
             raise ValueError("update requires unit.id to be set")
-        body = unit.model_dump(by_alias=True, exclude_none=True, mode="json")
+        body = await owned_with_changes(self._client, f"/api/organisationUnits/{unit.id}", unit)
         await self._client.put_raw(f"/api/organisationUnits/{unit.id}", body=body)
         return await self.get(unit.id)
 
@@ -201,9 +202,7 @@ class OrganisationUnitsAccessor:
         `path`/`hierarchyLevel` derived columns, so a full PUT is the
         safer shape.
         """
-        unit = await self.get(uid)
-        unit.parent = Reference(id=new_parent_uid)
-        return await self.update(unit)
+        return await self.update(OrganisationUnit(id=uid, parent=Reference(id=new_parent_uid)))
 
     async def delete(self, uid: str) -> None:
         """Delete an OU. DHIS2 rejects deletes on units with children or data."""

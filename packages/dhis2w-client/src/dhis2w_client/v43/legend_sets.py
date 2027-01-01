@@ -28,6 +28,7 @@ from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from dhis2w_client._owned import content_of, read_owned
 from dhis2w_client.generated.v43.schemas import Legend, LegendSet
 from dhis2w_client.v43._collection import parse_collection
 from dhis2w_client.v43.envelopes import WebMessageResponse
@@ -148,13 +149,13 @@ class LegendSetsAccessor:
         Returns the freshly-fetched `LegendSet` so the caller sees
         DHIS2's computed fields (`href`, `displayName`, …) populated.
         """
-        legend_set = spec.build()
-        bundle = {
-            "legendSets": [legend_set.model_dump(by_alias=True, exclude_none=True, mode="json")],
-        }
+        return await self._import(spec.build().model_dump(by_alias=True, exclude_none=True, mode="json"))
+
+    async def _import(self, legend_set: dict[str, Any]) -> LegendSet:
+        """Import one legend set with its legends inline and return it as DHIS2 now holds it."""
         raw = await self._client.post_raw(
             "/api/metadata",
-            body=bundle,
+            body={"legendSets": [legend_set]},
             params={"importStrategy": "CREATE_AND_UPDATE", "atomicMode": "ALL"},
         )
         envelope = WebMessageResponse.model_validate(raw)
@@ -162,9 +163,7 @@ class LegendSetsAccessor:
             raise RuntimeError(
                 f"legend-set import failed: status={envelope.status}  message={envelope.message!r}",
             )
-        if legend_set.id is None:
-            raise RuntimeError("legend set is missing an id after import — cannot fetch back")
-        return await self.get(legend_set.id)
+        return await self.get(legend_set["id"])
 
     async def clone(
         self,
@@ -180,34 +179,13 @@ class LegendSetsAccessor:
         with tweaked colours ("Coverage 0-100 monochrome") without
         rebuilding the legends by hand.
         """
-        source = await self.get(source_uid)
-        legends_list = source.legends or []
-        legend_specs: list[LegendSpec] = []
-        for legend in legends_list:
-            if not isinstance(legend, dict):
-                # Referenced-only legend (no inline payload) — skip rather than fail;
-                # DHIS2's `/legendSets/{uid}?fields=legends[...]` always inlines on v42.
-                continue
-            start = legend.get("startValue")
-            end = legend.get("endValue")
-            color = legend.get("color")
-            if start is None or end is None or not isinstance(color, str):
-                continue
-            legend_specs.append(
-                LegendSpec(
-                    start=float(start),
-                    end=float(end),
-                    color=color,
-                    name=legend.get("name") if isinstance(legend.get("name"), str) else None,
-                ),
-            )
-        spec = LegendSetSpec(
-            uid=new_uid,
-            name=new_name or f"{source.name or 'LegendSet'} (clone)",
-            code=new_code,
-            legends=legend_specs,
-        )
-        return await self.create_from_spec(spec)
+        payload = content_of(await read_owned(self._client, f"/api/legendSets/{source_uid}"))
+        payload["id"] = new_uid or generate_uid()
+        payload["name"] = new_name or f"{payload.get('name') or 'LegendSet'} (clone)"
+        if new_code is not None:
+            payload["code"] = new_code
+        payload["legends"] = [{**content_of(legend), "id": generate_uid()} for legend in payload.get("legends") or []]
+        return await self._import(payload)
 
     async def delete(self, uid: str) -> None:
         """Delete a LegendSet — `DELETE /api/legendSets/{uid}`."""

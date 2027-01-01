@@ -62,6 +62,7 @@ from typing import TYPE_CHECKING, Any, Literal, cast
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from dhis2w_client._owned import content_of, read_owned
 from dhis2w_client.generated.v44.enums import VisualizationType
 from dhis2w_client.generated.v44.oas import RelativePeriods
 from dhis2w_client.generated.v44.schemas import Visualization
@@ -298,40 +299,13 @@ class VisualizationsAccessor:
     ) -> Visualization:
         """Duplicate an existing Visualization with a fresh UID + new name.
 
-        Copies the full axes / data dimensions / period / org-unit
-        selection so the clone renders identically. Reset any display
-        overrides (title / subtitle) by passing `new_description=...`
-        explicitly — the source's description carries over otherwise.
+        Copies every property the source stores, so the clone renders
+        identically, its title and subtitle included. The description
+        carries over unless `new_description` replaces it. The code, sharing,
+        translations and attribute values stay with the source.
         """
-        source = await self.get(source_uid)
+        payload = content_of(await read_owned(self._client, f"/api/visualizations/{source_uid}"))
         target_uid = new_uid or generate_uid()
-        payload = source.model_dump(by_alias=True, exclude_none=True, mode="json")
-        # Strip server-owned + identity fields so the clone is treated
-        # as a fresh create rather than an update of the source.
-        for owned in (
-            "id",
-            "uid",
-            "created",
-            "lastUpdated",
-            "createdBy",
-            "lastUpdatedBy",
-            "href",
-            "access",
-            "user",
-            "favorites",
-            "favorite",
-            "subscribers",
-            "subscribed",
-            "interpretations",
-            "displayName",
-            "displayDescription",
-            "displayFormName",
-            "displayShortName",
-            "displaySubtitle",
-            "displayTitle",
-            "translations",
-        ):
-            payload.pop(owned, None)
         payload["id"] = target_uid
         payload["name"] = new_name
         if new_description is not None:

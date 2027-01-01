@@ -29,6 +29,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, cast
 
+from dhis2w_client._owned import owned_with_changes
 from dhis2w_client.generated.v44.enums import MissingValueStrategy, OrganisationUnitDescendants
 from dhis2w_client.generated.v44.schemas import Predictor
 from dhis2w_client.v44.envelopes import WebMessageResponse
@@ -164,7 +165,7 @@ class PredictorsAccessor:
         """PUT an edited Predictor back. `predictor.id` must be set."""
         if not predictor.id:
             raise ValueError("update requires predictor.id to be set")
-        body = predictor.model_dump(by_alias=True, exclude_none=True, mode="json")
+        body = await owned_with_changes(self._client, f"/api/predictors/{predictor.id}", predictor)
         await self._client.put_raw(f"/api/predictors/{predictor.id}", body=body)
         return await self.get(predictor.id)
 
@@ -179,14 +180,14 @@ class PredictorsAccessor:
         """Partial-update shortcut — read, mutate the label fields, PUT."""
         if name is None and short_name is None and description is None:
             raise ValueError("rename requires at least one of name / short_name / description")
-        current = await self.get(uid)
+        changes = Predictor(id=uid)
         if name is not None:
-            current.name = name
+            changes.name = name
         if short_name is not None:
-            current.shortName = short_name
+            changes.shortName = short_name
         if description is not None:
-            current.description = description
-        return await self.update(current)
+            changes.description = description
+        return await self.update(changes)
 
     async def delete(self, uid: str) -> None:
         """Delete a Predictor. DHIS2 keeps any data values it already wrote."""

@@ -34,6 +34,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, cast
 
+from dhis2w_client._owned import owned_with_changes, read_owned
 from dhis2w_client.generated.v44.schemas import ProgramStage
 from dhis2w_client.v44.envelopes import WebMessageResponse
 from dhis2w_client.v44.periods import PeriodType
@@ -205,7 +206,7 @@ class ProgramStagesAccessor:
         """
         if not stage.id:
             raise ValueError("update requires stage.id to be set")
-        body = stage.model_dump(by_alias=True, exclude_none=True, mode="json")
+        body = await owned_with_changes(self._client, f"/api/programStages/{stage.id}", stage)
         _strip_self_ref_from_psde(body)
         await self._client.put_raw(f"/api/programStages/{stage.id}", body=body, params={"mergeMode": "REPLACE"})
         return await self.get(stage.id)
@@ -222,16 +223,16 @@ class ProgramStagesAccessor:
         """Partial-update shortcut — read, mutate label fields, PUT."""
         if name is None and short_name is None and form_name is None and description is None:
             raise ValueError("rename requires at least one of name / short_name / form_name / description")
-        current = await self.get(uid)
+        changes = ProgramStage(id=uid)
         if name is not None:
-            current.name = name
+            changes.name = name
         if short_name is not None:
-            current.shortName = short_name
+            changes.shortName = short_name
         if form_name is not None:
-            current.formName = form_name
+            changes.formName = form_name
         if description is not None:
-            current.description = description
-        return await self.update(current)
+            changes.description = description
+        return await self.update(changes)
 
     async def add_element(
         self,
@@ -253,8 +254,7 @@ class ProgramStagesAccessor:
         `mergeMode=REPLACE`. Idempotent — returns early when the DE is
         already attached.
         """
-        current = await self.get(stage_uid)
-        raw = current.model_dump(by_alias=True, exclude_none=True, mode="json")
+        raw = await read_owned(self._client, f"/api/programStages/{stage_uid}")
         _strip_self_ref_from_psde(raw)
         existing = raw.get("programStageDataElements") or []
         if any(
@@ -262,7 +262,7 @@ class ProgramStagesAccessor:
             for entry in existing
             if isinstance(entry, dict)
         ):
-            return current
+            return await self.get(stage_uid)
         new_entry: dict[str, Any] = {
             "dataElement": {"id": data_element_uid},
             "compulsory": compulsory,
@@ -282,8 +282,7 @@ class ProgramStagesAccessor:
 
     async def remove_element(self, stage_uid: str, data_element_uid: str) -> ProgramStage:
         """Drop a DataElement from the ProgramStage's PSDE list."""
-        current = await self.get(stage_uid)
-        raw = current.model_dump(by_alias=True, exclude_none=True, mode="json")
+        raw = await read_owned(self._client, f"/api/programStages/{stage_uid}")
         _strip_self_ref_from_psde(raw)
         existing = raw.get("programStageDataElements") or []
         filtered = [
@@ -292,7 +291,7 @@ class ProgramStagesAccessor:
             if isinstance(entry, dict) and (entry.get("dataElement") or {}).get("id") != data_element_uid
         ]
         if len(filtered) == len(existing):
-            return current
+            return await self.get(stage_uid)
         raw["programStageDataElements"] = filtered
         await self._client.put_raw(f"/api/programStages/{stage_uid}", body=raw, params={"mergeMode": "REPLACE"})
         return await self.get(stage_uid)
@@ -305,8 +304,7 @@ class ProgramStagesAccessor:
         for fine-grained edits; reach for `reorder` when the set of
         attached DEs is known.
         """
-        current = await self.get(stage_uid)
-        raw = current.model_dump(by_alias=True, exclude_none=True, mode="json")
+        raw = await read_owned(self._client, f"/api/programStages/{stage_uid}")
         _strip_self_ref_from_psde(raw)
         # Preserve PSDE flags for DEs that stay in the list.
         existing = {

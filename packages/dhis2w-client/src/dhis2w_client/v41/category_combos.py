@@ -30,6 +30,7 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING, Any
 
+from dhis2w_client._owned import owned_with_changes
 from dhis2w_client.generated.v41.schemas import CategoryCombo
 from dhis2w_client.v41._collection import parse_collection
 from dhis2w_client.v41.envelopes import WebMessageResponse
@@ -118,7 +119,7 @@ class CategoryCombosAccessor:
         """PUT an edited CategoryCombo back. `combo.id` must be set."""
         if not combo.id:
             raise ValueError("update requires combo.id to be set")
-        body = combo.model_dump(by_alias=True, exclude_none=True, mode="json")
+        body = await owned_with_changes(self._client, f"/api/categoryCombos/{combo.id}", combo)
         await self._client.put_raw(f"/api/categoryCombos/{combo.id}", body=body)
         return await self.get(combo.id)
 
@@ -132,12 +133,12 @@ class CategoryCombosAccessor:
         """Partial-update the label fields — read, mutate, PUT."""
         if name is None and code is None:
             raise ValueError("rename requires at least one of name / code")
-        current = await self.get(uid)
+        changes = CategoryCombo(id=uid)
         if name is not None:
-            current.name = name
+            changes.name = name
         if code is not None:
-            current.code = code
-        return await self.update(current)
+            changes.code = code
+        return await self.update(changes)
 
     async def add_category(self, uid: str, category_uid: str) -> None:
         """Append a Category to this combo's ordered membership.

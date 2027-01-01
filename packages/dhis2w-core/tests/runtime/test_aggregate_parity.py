@@ -7,11 +7,13 @@ not just smoke-imported. Mocked (respx); no live stack.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 from importlib import import_module
 from types import ModuleType
 
 import httpx
+import pytest
 import respx
 from dhis2w_core.profile import resolve_profile
 from pydantic import BaseModel
@@ -137,3 +139,49 @@ async def test_aggregate_delete_data_value_parity(
     params = route.calls.last.request.url.params
     assert params["de"] == "fbfJHSPpUQD"
     assert params["pe"] == "202403"
+
+
+@pytest.mark.parametrize("dry_run", [True, False])
+@respx.mock
+async def test_aggregate_push_sends_what_the_envelope_states_for_the_whole_set(
+    dry_run: bool,
+    core_version: str,
+    core_profile: None,
+    mock_system_info: Callable[..., None],
+    plugin_service: Callable[[str], ModuleType],
+) -> None:
+    """The attribute option combo and id schemes go in the body, `dryRun` on the query, and an argument wins.
+
+    A dry run leaves the completion date out, because DHIS2 would register it.
+    """
+    mock_system_info(core_version)
+    service = plugin_service("aggregate")
+    route = respx.post(f"{_HOST}/api/dataValueSets").mock(
+        return_value=httpx.Response(200, json={"status": "OK", "httpStatusCode": 200}),
+    )
+    envelope = service.DataValueSet.model_validate(
+        {
+            "dataSet": "DataSetA001",
+            "period": "202403",
+            "orgUnit": "OrgUnit0001",
+            "attributeOptionCombo": "AttrCombo01",
+            "completeDate": "2024-04-01",
+            "dataElementIdScheme": "CODE",
+            "dryRun": dry_run,
+        }
+    )
+
+    await service.push_data_values(resolve_profile("probe"), data_values=[], period="202404", envelope=envelope)
+
+    request = route.calls.last.request
+    assert request.url.params.get("dryRun") == ("true" if dry_run else None)
+    completion = {} if dry_run else {"completeDate": "2024-04-01"}
+    assert json.loads(request.content) == {
+        **completion,
+        "dataSet": "DataSetA001",
+        "period": "202404",
+        "orgUnit": "OrgUnit0001",
+        "attributeOptionCombo": "AttrCombo01",
+        "dataElementIdScheme": "CODE",
+        "dataValues": [],
+    }

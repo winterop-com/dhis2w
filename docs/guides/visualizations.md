@@ -148,7 +148,7 @@ clone = await client.visualizations.clone(
 #   await client.visualizations.create_from_spec(...)   # or raw POST
 ```
 
-`clone()` strips `created` / `lastUpdated` / `createdBy` / `lastUpdatedBy` / `user` / `access` / `favorites` / display-computed fields off the payload so DHIS2 treats the clone as a fresh create. The data dimensions + period selection + organisation units all survive.
+`clone()` copies every property the source stores: data dimensions, fixed and relative periods, organisation units, legend, series, title and subtitle. What belongs to the source alone stays with it: its UID, code, sharing, translations, attribute values, favourites and interpretations. The clone gets the default sharing for the account that made it.
 
 ## 6. Compose a dashboard
 

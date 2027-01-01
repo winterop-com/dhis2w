@@ -29,6 +29,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, cast
 
+from dhis2w_client._owned import owned_with_changes, read_owned
 from dhis2w_client.generated.v43.schemas import DataSet
 from dhis2w_client.v43.envelopes import WebMessageResponse
 from dhis2w_client.v43.periods import PeriodType
@@ -140,7 +141,7 @@ class DataSetsAccessor:
         """PUT an edited DataSet back. `data_set.id` must be set."""
         if not data_set.id:
             raise ValueError("update requires data_set.id to be set")
-        body = data_set.model_dump(by_alias=True, exclude_none=True, mode="json")
+        body = await owned_with_changes(self._client, f"/api/dataSets/{data_set.id}", data_set)
         _strip_self_ref_from_dse(body)
         await self._client.put_raw(f"/api/dataSets/{data_set.id}", body=body)
         return await self.get(data_set.id)
@@ -157,16 +158,16 @@ class DataSetsAccessor:
         """Partial-update shortcut — read, mutate label fields, PUT."""
         if name is None and short_name is None and form_name is None and description is None:
             raise ValueError("rename requires at least one of name / short_name / form_name / description")
-        current = await self.get(uid)
+        changes = DataSet(id=uid)
         if name is not None:
-            current.name = name
+            changes.name = name
         if short_name is not None:
-            current.shortName = short_name
+            changes.shortName = short_name
         if form_name is not None:
-            current.formName = form_name
+            changes.formName = form_name
         if description is not None:
-            current.description = description
-        return await self.update(current)
+            changes.description = description
+        return await self.update(changes)
 
     async def add_element(
         self,
@@ -181,12 +182,11 @@ class DataSetsAccessor:
         for this DataSet only (a common pattern when one DE is captured
         under different disaggregations per set).
         """
-        current = await self.get(data_set_uid)
-        raw = current.model_dump(by_alias=True, exclude_none=True, mode="json")
+        raw = await read_owned(self._client, f"/api/dataSets/{data_set_uid}")
         _strip_self_ref_from_dse(raw)
         existing = raw.get("dataSetElements") or []
         if any((entry.get("dataElement") or {}).get("id") == data_element_uid for entry in existing):
-            return current
+            return await self.get(data_set_uid)
         new_entry: dict[str, Any] = {"dataElement": {"id": data_element_uid}}
         if category_combo_uid:
             new_entry["categoryCombo"] = {"id": category_combo_uid}
@@ -197,13 +197,12 @@ class DataSetsAccessor:
 
     async def remove_element(self, data_set_uid: str, data_element_uid: str) -> DataSet:
         """Remove a DataElement from the DataSet."""
-        current = await self.get(data_set_uid)
-        raw = current.model_dump(by_alias=True, exclude_none=True, mode="json")
+        raw = await read_owned(self._client, f"/api/dataSets/{data_set_uid}")
         _strip_self_ref_from_dse(raw)
         existing = raw.get("dataSetElements") or []
         filtered = [entry for entry in existing if (entry.get("dataElement") or {}).get("id") != data_element_uid]
         if len(filtered) == len(existing):
-            return current
+            return await self.get(data_set_uid)
         raw["dataSetElements"] = filtered
         await self._client.put_raw(f"/api/dataSets/{data_set_uid}", body=raw)
         return await self.get(data_set_uid)

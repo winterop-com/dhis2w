@@ -919,6 +919,10 @@ $ d2w data aggregate get [OPTIONS]
 
 Bulk push data values from a JSON file.
 
+What the file states for the whole set is sent with the values: the attribute option combo,
+the completion date and the id schemes. An option given here wins over the file, and a file
+marked `&quot;dryRun&quot;: true` is checked without being stored.
+
 **Usage**:
 
 ```console
