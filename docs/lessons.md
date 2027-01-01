@@ -22,7 +22,7 @@ Accumulating knowledge about DHIS2's API quirks as we build against it. Keep thi
 
 - `schema.name` is **not unique** across the response. Six schemas (JobConfiguration, Route, ValidationNotificationTemplate, EventHook, DatastoreEntry, FileResource on v2.44) share `name="identifiableObject"`. The `legend` name is also shared (Legend + LegendDefinitions).
 - `schema.klass` is the fully-qualified Java class — always unique. The last dot-segment is what we use to derive Python class names in codegen.
-- Useful field selector: `fields=name,plural,singular,displayName,apiEndpoint,metadata,klass,properties[name,fieldName,propertyType,klass,collection,simple,constants]`. This gets everything codegen needs in one round trip.
+- Useful field selector: `fields=name,plural,singular,displayName,apiEndpoint,metadata,klass,properties[name,fieldName,collectionName,propertyType,klass,collection,simple,constants]`. This gets everything codegen needs in one round trip.
 
 ## Version strings
 

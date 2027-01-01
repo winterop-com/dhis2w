@@ -145,3 +145,39 @@ def test_schema_enum_klass_with_hostile_characters_compiles() -> None:
     namespace: dict[str, Any] = {}
     exec(compile(source, "<enums>", "exec"), namespace)  # noqa: S102
     assert namespace["Described"].ONE.value == "ONE"
+
+
+def test_a_collection_takes_the_name_the_schema_states(tmp_path: Path) -> None:
+    """`collectionName` is the JSON key, and a manifest without one falls back to a plural."""
+    unit = Schema(
+        name="organisationUnit",
+        plural="organisationUnits",
+        singular="organisationUnit",
+        klass="org.example.OrganisationUnit",
+        metadata=True,
+        properties=[
+            SchemaProperty(
+                name="child",
+                fieldName="children",
+                collectionName="children",
+                propertyType="COLLECTION",
+                collection=True,
+            ),
+            SchemaProperty(
+                name="organisationUnit",
+                fieldName="ancestors",
+                collectionName="ancestors",
+                propertyType="COLLECTION",
+                collection=True,
+            ),
+            SchemaProperty(name="dataSet", fieldName="sources", propertyType="COLLECTION", collection=True),
+        ],
+    )
+    emit(_manifest_with([unit]), tmp_path)
+    src = (tmp_path / "schemas" / "organisation_unit.py").read_text()
+    assert [f"    {name}:" in src for name in ("children", "ancestors", "dataSets", "childs")] == [
+        True,
+        True,
+        True,
+        False,
+    ]

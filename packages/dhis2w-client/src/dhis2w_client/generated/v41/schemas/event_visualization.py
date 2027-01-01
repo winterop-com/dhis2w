@@ -179,7 +179,7 @@ class EventVisualization(BaseModel):
     )
     skipRounding: bool | None = None
     sortOrder: int | None = Field(default=None, description="Length/value max=2147483647.")
-    sortingItems: list[Any] | None = Field(default=None, description="Collection of Sorting. Length/value max=255.")
+    sorting: list[Any] | None = Field(default=None, description="Collection of Sorting. Length/value max=255.")
     startDate: datetime | None = None
     subscribed: bool | None = Field(default=None, description="Read-only.")
     subscribers: list[Any] | None = Field(default=None, description="Collection of String. Length/value max=255.")

@@ -84,7 +84,7 @@ uv run d2w dev codegen diff v42 v43 --json    # machine-readable
 
 The primary key that DHIS2's `/api/schemas` names `uid` is renamed to `id` on emit so generated models match the wire format (DHIS2's REST API uses `id` on every read/write). The `uid` spelling stays nowhere in generated code.
 
-For collection properties, the generator uses the singular `name + "s"` as the wire field rather than the `/api/schemas` `fieldName` (which is sometimes a Hibernate column alias like `sources` that doesn't match the JSON DHIS2 actually returns).
+For collection properties, the generator uses the `collectionName` that `/api/schemas` reports, which is the JSON key: `OrganisationUnit.child` is `children`, `Visualization.axis` is `optionalAxes`. Neither the singular `name` nor `fieldName` says that reliably, since `fieldName` can be a Hibernate column alias. A manifest without `collectionName` falls back to a plural of `name`.
 
 All properties are `Optional` (default `None`) — DHIS2 doesn't reliably mark which are required in the schema response, and "nothing known" beats "wrong schema".
 

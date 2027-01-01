@@ -24,6 +24,7 @@ the LegendSet + its child Legends import atomically.
 
 from __future__ import annotations
 
+import hashlib
 from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -32,7 +33,7 @@ from dhis2w_client._owned import content_of, read_owned
 from dhis2w_client.generated.v43.schemas import Legend, LegendSet
 from dhis2w_client.v43._collection import parse_collection
 from dhis2w_client.v43.envelopes import WebMessageResponse
-from dhis2w_client.v43.uids import generate_uid
+from dhis2w_client.v43.uids import UID_ALPHABET, UID_LENGTH, UID_LETTERS, generate_uid
 
 if TYPE_CHECKING:
     from dhis2w_client.v43.client import Dhis2Client
@@ -68,11 +69,22 @@ class LegendSpec(BaseModel):
         return end
 
 
+def _legend_uid(set_uid: str, position: int) -> str:
+    """Derive the UID of the legend at `position` in the set, the same one on every run."""
+    number = int.from_bytes(hashlib.sha256(f"{set_uid}:{position}".encode()).digest())
+    number, first = divmod(number, len(UID_LETTERS))
+    characters = [UID_LETTERS[first]]
+    for _ in range(UID_LENGTH - 1):
+        number, rest = divmod(number, len(UID_ALPHABET))
+        characters.append(UID_ALPHABET[rest])
+    return "".join(characters)
+
+
 class LegendSetSpec(BaseModel):
     """Typed builder for a `LegendSet` — name + ordered list of `Legend` entries.
 
     `uid` is optional; an 11-char UID is generated when omitted. Each
-    child legend also gets a stable auto-generated UID so re-runs of
+    child legend gets a UID derived from the set's and its position, so re-runs of
     the same spec (same `uid`, same legend order) upsert without
     creating duplicates.
 
@@ -102,10 +114,10 @@ class LegendSetSpec(BaseModel):
         """
         set_uid = self.uid or generate_uid()
         inline_legends: list[dict[str, Any]] = []
-        for legend in self.legends:
+        for position, legend in enumerate(self.legends):
             inline_legends.append(
                 Legend(
-                    id=generate_uid(),
+                    id=_legend_uid(set_uid, position),
                     name=legend.name or f"{legend.start:g} – {legend.end:g}",
                     startValue=legend.start,
                     endValue=legend.end,

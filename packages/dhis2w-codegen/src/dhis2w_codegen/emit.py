@@ -404,30 +404,26 @@ def _fields_for(
 def _wire_name_for(prop: SchemaProperty) -> str:
     """Resolve the JSON field name DHIS2 actually uses on the wire.
 
-    `/api/schemas` reports two candidate names per property:
-      - `name`       the Java getter-derived singular (`organisationUnit`).
-      - `fieldName`  the Hibernate column name or the JSON plural, depending
-                     on the property. For `dataSetElement` it's the correct
-                     JSON plural `dataSetElements`; for `organisationUnit`
-                     on DataSet it's `sources` — a Hibernate alias that
-                     does NOT match the wire format (which is `organisationUnits`).
+    `/api/schemas` reports up to three candidate names per property:
+      - `name`            the Java getter-derived singular (`organisationUnit`).
+      - `fieldName`       the Hibernate column name or Java field name.
+      - `collectionName`  the JSON key of a collection (`organisationUnits`).
 
-    For collections DHIS2's JSON wire key is usually the regular English plural
-    of `name` — `dataElementGroup` -> `dataElementGroups`, `authority` ->
-    `authorities`. Trust `fieldName` whenever it looks like a regular plural
-    (`name + "s"`, `name + "es"`, or `name[:-1] + "ies"`); fall back to the
-    naive `name + "s"` when `fieldName` is an unrelated Hibernate alias like
-    `sources`.
+    A collection is keyed by `collectionName`, which is what tells
+    `OrganisationUnit.child` -> `children` and `Visualization.axis` ->
+    `optionalAxes`. A manifest without it falls back to `fieldName` when that
+    is a regular plural of `name`, then to the naive plural.
 
-    For scalars `name` is the JSON wire key; `fieldName` is the Hibernate
-    column or Java field name and only matches the wire shape when they
-    happen to coincide. Prefer `name`, fall back to `fieldName` when
-    `name` is missing. Covers the primary key (`name=id, fieldName=uid`),
+    For scalars `name` is the JSON wire key; `fieldName` only matches the wire
+    shape when they happen to coincide. Prefer `name`, fall back to `fieldName`
+    when `name` is missing. Covers the primary key (`name=id, fieldName=uid`),
     `OrganisationUnit.level/hierarchyLevel`, `CategoryOption.isDefault/default`,
     and the `repetition/eventRepetition` family.
     """
     name = prop.name or prop.fieldName or ""
-    if prop.collection and name:
+    if prop.collection and prop.collectionName:
+        wire = prop.collectionName
+    elif prop.collection and name:
         if prop.fieldName and prop.fieldName in {
             name + "s",
             name + "es",

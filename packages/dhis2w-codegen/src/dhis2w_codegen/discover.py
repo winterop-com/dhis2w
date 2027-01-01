@@ -26,11 +26,13 @@ _VERSION_RE = re.compile(r"^(\d+)\.(\d+)")
 # - `readable`/`writable`/`persisted` — signals for clients building forms
 #                or round-tripping updates.
 # - `unique`     worth flagging in the docstring (uid, code, name typically).
+# - `collectionName` the JSON key of a collection. `OrganisationUnit.child` is
+#                `children` on the wire, which neither `name` nor a plural of it says.
 # - `min`/`max`  length bounds for strings / value bounds for numerics.
 # - `itemKlass`/`itemPropertyType` — element type for collections.
 _SCHEMAS_FIELDS = (
     "fields=name,plural,singular,displayName,apiEndpoint,metadata,klass,persisted,"
-    "properties[name,fieldName,propertyType,klass,itemKlass,itemPropertyType,"
+    "properties[name,fieldName,collectionName,propertyType,klass,itemKlass,itemPropertyType,"
     "collection,simple,constants,owner,required,readable,writable,persisted,"
     "unique,min,max]"
 )
@@ -41,6 +43,7 @@ class SchemaProperty(BaseModel):
 
     name: str | None = None
     fieldName: str | None = None
+    collectionName: str | None = None
     propertyType: str | None = None
     klass: str | None = None
     itemKlass: str | None = None

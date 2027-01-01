@@ -173,7 +173,7 @@ class EventVisualization(BaseModel):
     simpleDimensions: list[Any] | None = Field(default=None, description="Collection of SimpleDimension.")
     skipRounding: bool | None = None
     sortOrder: int | None = Field(default=None, description="Length/value max=2147483647.")
-    sortingItems: list[Any] | None = Field(default=None, description="Collection of Sorting.")
+    sorting: list[Any] | None = Field(default=None, description="Collection of Sorting.")
     startDate: datetime | None = None
     subscribed: bool | None = Field(default=None, description="Read-only.")
     subscribers: list[Any] | None = Field(default=None, description="Collection of String.")

@@ -47,4 +47,4 @@ class UserRole(BaseModel):
     sharing: Any | None = Field(default=None, description="Reference to Sharing. Length/value max=255.")
     translations: list[Any] | None = Field(default=None, description="Collection of Translation. Length/value max=255.")
     user: Reference | None = Field(default=None, description="Reference to User. Read-only (inverse side).")
-    userObjects: list[Any] | None = Field(default=None, description="Collection of User. Read-only (inverse side).")
+    users: list[Any] | None = Field(default=None, description="Collection of User. Read-only (inverse side).")
