@@ -50,7 +50,6 @@ class Visualization(BaseModel):
     )
     attributeValues: Any | None = Field(default=None, description="Reference to AttributeValues.")
     axes: list[Any] | None = Field(default=None, description="Collection of AxisV2.")
-    axis: list[Axis] | None = Field(default=None, description="Collection of Axis.")
     baseLineLabel: str | None = Field(default=None, description="Length/value max=2147483647.")
     baseLineValue: float | None = None
     categoryDimensions: list[CategoryDimension] | None = Field(
@@ -127,6 +126,7 @@ class Visualization(BaseModel):
     name: str | None = Field(default=None, description="Length/value min=1, max=230.")
     noSpaceBetweenColumns: bool | None = None
     numberType: NumberType | None = None
+    optionalAxes: list[Axis] | None = Field(default=None, description="Collection of Axis.")
     orgUnitField: str | None = Field(default=None, description="Length/value max=2147483647.")
     organisationUnitGroupSetDimensions: list[OrganisationUnitGroupSetDimension] | None = Field(
         default=None, description="Collection of OrganisationUnitGroupSetDimension."
@@ -158,7 +158,7 @@ class Visualization(BaseModel):
     rows: list[Any] | None = Field(
         default=None, description="Collection of DimensionalObject. Read-only (inverse side)."
     )
-    seriesItems: list[Any] | None = Field(default=None, description="Collection of Series.")
+    series: list[Any] | None = Field(default=None, description="Collection of Series.")
     seriesKey: Any | None = Field(default=None, description="Reference to SeriesKey.")
     sharing: Any | None = Field(default=None, description="Reference to Sharing.")
     shortName: str | None = Field(default=None, description="Length/value min=1, max=50.")
@@ -167,7 +167,7 @@ class Visualization(BaseModel):
     showHierarchy: bool | None = None
     skipRounding: bool | None = None
     sortOrder: int | None = Field(default=None, description="Length/value max=2147483647.")
-    sortingItems: list[Any] | None = Field(default=None, description="Collection of Sorting.")
+    sorting: list[Any] | None = Field(default=None, description="Collection of Sorting.")
     startDate: datetime | None = None
     subscribed: bool | None = Field(default=None, description="Read-only.")
     subscribers: list[Any] | None = Field(default=None, description="Collection of String.")

@@ -45,7 +45,7 @@ class Interpretation(BaseModel):
     id: str | None = Field(default=None, description="Length/value min=11, max=11.")
     lastUpdated: datetime | None = None
     lastUpdatedBy: Reference | None = Field(default=None, description="Reference to User. Read-only (inverse side).")
-    likeByUsers: list[Any] | None = Field(default=None, description="Collection of User.")
+    likedBy: list[Any] | None = Field(default=None, description="Collection of User.")
     likes: int | None = Field(default=None, description="Length/value max=2147483647.")
     map: Reference | None = Field(default=None, description="Reference to Map.")
     mentions: list[Any] | None = Field(default=None, description="Collection of Mention.")

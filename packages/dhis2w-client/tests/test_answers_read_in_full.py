@@ -12,7 +12,7 @@ import httpx
 import httpx2
 import pytest
 import respx
-from dhis2w_client import BasicAuth, Dhis2ApiError, Dhis2Client, Profile
+from dhis2w_client import BasicAuth, Dhis2ApiError, Dhis2Client, Profile, is_valid_uid
 from dhis2w_client.errors import OAuth2FlowError
 from dhis2w_client.v43 import ReplaceOp
 from pydantic import ValidationError
@@ -262,3 +262,32 @@ async def test_a_path_that_reads_like_an_app_is_kept_when_dhis2_answers_there(
     module = importlib.import_module(f"dhis2w_client.{tree}.client")
     resolve = module.Dhis2Client._resolve_canonical_base_url
     assert await resolve(f"{BASE}/apps/dhis2/") == expected
+
+
+@pytest.mark.parametrize("tree", TREES)
+def test_a_legend_set_spec_gives_its_legends_the_same_uids_on_every_run(tree: str) -> None:
+    """A second run updates the legends of the set, and another set has legends of its own."""
+    module = importlib.import_module(f"dhis2w_client.{tree}.legend_sets")
+    legends = [module.LegendSpec(start=start, end=start + 10, color="#ff0000") for start in range(0, 50, 10)]
+
+    def _uids(set_uid: str) -> list[str]:
+        built = module.LegendSetSpec(uid=set_uid, name="Coverage", legends=legends).build()
+        return [legend["id"] for legend in built.model_dump(mode="json")["legends"]]
+
+    first = _uids("LsCoverage1")
+    assert first == _uids("LsCoverage1")
+    assert len(set(first) | set(_uids("LsCoverage2"))) == 10
+    assert all(is_valid_uid(uid) for uid in first)
+
+
+@pytest.mark.parametrize("tree", TREES)
+def test_a_collection_is_named_as_dhis2_names_it(tree: str) -> None:
+    """`children` is read into a field, and a typed series reaches the server under `series`."""
+    schemas = f"dhis2w_client.generated.{tree}.schemas"
+    unit_class = importlib.import_module(f"{schemas}.organisation_unit").OrganisationUnit
+    unit = unit_class.model_validate({"children": [{"id": "c"}], "ancestors": [{"id": "a"}], "users": [{"id": "u"}]})
+    assert [unit.children[0]["id"], unit.ancestors[0]["id"], unit.users[0]["id"]] == ["c", "a", "u"]
+    visualization_class = importlib.import_module(f"{schemas}.visualization").Visualization
+    fields = set(visualization_class.model_fields)
+    assert {"series", "sorting", "optionalAxes"} <= fields
+    assert not {"seriesItems", "sortingItems"} & fields

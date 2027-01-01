@@ -29,8 +29,11 @@ class OrganisationUnit(BaseModel):
     access: Any | None = Field(default=None, description="Reference to Access. Read-only (inverse side).")
     address: str | None = Field(default=None, description="Length/value max=255.")
     aggregationType: AggregationType | None = None
+    ancestors: list[Any] | None = Field(
+        default=None, description="Collection of OrganisationUnit. Read-only (inverse side)."
+    )
     attributeValues: Any | None = Field(default=None, description="Reference to AttributeValues.")
-    childs: list[Any] | None = Field(
+    children: list[Any] | None = Field(
         default=None, description="Collection of OrganisationUnit. Read-only (inverse side)."
     )
     closedDate: datetime | None = None
@@ -67,9 +70,6 @@ class OrganisationUnit(BaseModel):
     organisationUnitGroups: list[Any] | None = Field(
         default=None, description="Collection of OrganisationUnitGroup. Read-only (inverse side)."
     )
-    organisationUnits: list[Any] | None = Field(
-        default=None, description="Collection of OrganisationUnit. Read-only (inverse side)."
-    )
     parent: Reference | None = Field(default=None, description="Reference to OrganisationUnit.")
     path: str | None = Field(default=None, description="Unique. Length/value max=255.")
     phoneNumber: str | None = Field(default=None, description="Length/value max=150.")
@@ -81,4 +81,4 @@ class OrganisationUnit(BaseModel):
     type: str | None = Field(default=None, description="Length/value max=2147483647.")
     url: str | None = Field(default=None, description="Length/value max=255.")
     user: Reference | None = Field(default=None, description="Reference to User. Read-only (inverse side).")
-    userItems: list[Any] | None = Field(default=None, description="Collection of User. Read-only (inverse side).")
+    users: list[Any] | None = Field(default=None, description="Collection of User. Read-only (inverse side).")

@@ -21,6 +21,8 @@ A DHIS2 `LegendSet` is an ordered list of `Legend` entries, each assigning a col
 | `LegendSpec.color` | `Legend.color` | Hex `#RRGGBB` or `#RRGGBBAA`. |
 | `LegendSpec.name` | `Legend.name` | Optional; auto-named from the numeric range when omitted. |
 
+Each legend's UID is derived from the set's UID and its position, so running a spec with the same `uid` again updates the legends in place.
+
 `LegendSetSpec.build()` materialises the spec into the full typed `LegendSet` with every child `Legend` inlined under `legends[]` (DHIS2's metadata importer requires full objects, not sibling references — see the "Why POST through `/api/metadata`" note below). The builder also generates stable per-legend UIDs, validates that `end > start`, and sets sensible defaults on the `Legend` fields the spec didn't specify.
 
 This is the same pattern the workspace uses for every non-trivial authoring flow:
