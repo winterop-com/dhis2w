@@ -182,24 +182,22 @@ class SqlViewsAccessor:
         variables: Mapping[str, str] | None = None,
         criteria: Mapping[str, str] | None = None,
     ) -> SqlViewResult:
-        """Execute a SqlView and return its result grid.
+        """Execute a SqlView and return its result grid, every row of it.
 
         `variables` populate `${name}` placeholders on `QUERY` views —
         values are alphanumeric-only (DHIS2 strips punctuation server-side;
         keep wildcards in the SQL template).
 
         `criteria` filter the output of `VIEW` and `MATERIALIZED_VIEW`
-        executions by column value. Passed as repeated `?criteria=col:val`
-        query params.
+        executions by column value. Both are sent as repeated query
+        parameters, `?var=a:1&var=b:2`.
         """
-        params: list[tuple[str, str]] = []
+        params: dict[str, Any] = {"paging": "false"}
         if variables:
-            for key, value in variables.items():
-                params.append(("var", f"{key}:{value}"))
+            params["var"] = [f"{key}:{value}" for key, value in variables.items()]
         if criteria:
-            for key, value in criteria.items():
-                params.append(("criteria", f"{key}:{value}"))
-        raw = await self._client.get_raw(f"/api/sqlViews/{uid}/data", params=dict(params) if params else None)
+            params["criteria"] = [f"{key}:{value}" for key, value in criteria.items()]
+        raw = await self._client.get_raw(f"/api/sqlViews/{uid}/data", params=params)
         return SqlViewResult.from_api(raw)
 
     async def refresh(self, uid: str) -> WebMessageResponse:
@@ -270,9 +268,13 @@ class SqlViewRunner:
         *,
         view_type: SqlViewType | str = SqlViewType.QUERY,
         keep: bool = False,
-        **variables: str,
+        variables: Mapping[str, str] | None = None,
+        **substitutions: str,
     ) -> SqlViewResult:
         """Register a throwaway SqlView, execute it once, then delete it.
+
+        `${name}` placeholders are filled from `variables` and from keyword arguments. Use the
+        mapping for names that come from elsewhere, as `name`, `sql` or `keep` can be one of them.
 
         Set `keep=True` to leave the view in place afterwards (handy when
         the next iteration wants to inspect it via the DHIS2 UI).
@@ -296,7 +298,7 @@ class SqlViewRunner:
         try:
             if created.type in (SqlViewType.VIEW, SqlViewType.MATERIALIZED_VIEW):
                 await self._accessor.refresh(created.id)
-            return await self._accessor.execute(created.id, variables=variables if variables else None)
+            return await self._accessor.execute(created.id, variables={**(variables or {}), **substitutions})
         finally:
             if not keep:
                 await self._accessor.delete(created.id)

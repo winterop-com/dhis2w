@@ -120,6 +120,9 @@ async def main() -> None:
                 print(f"  chunk {i}: imported={count.imported} updated={count.updated} ignored={count.ignored}")
             else:
                 print(f"  chunk {i}: {resp.status} (no import_count in envelope)")
+            # A refused chunk does not stop the ones after it, so its answer is read here.
+            for row in resp.conflict_rows():
+                print(f"    refused: {row.error_code} {row.value or row.message}")
 
 
 if __name__ == "__main__":

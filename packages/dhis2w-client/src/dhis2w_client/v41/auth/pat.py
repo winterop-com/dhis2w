@@ -14,7 +14,7 @@ class PatAuth(BaseModel):
     it. `headers()` reads the plain attribute to build the Authorization header.
     """
 
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(frozen=True, hide_input_in_errors=True)
 
     token: str = Field(repr=False)
 

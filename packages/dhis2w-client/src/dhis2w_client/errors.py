@@ -46,6 +46,24 @@ def format_unauthorized_message(method: str, path: str, www_authenticate: str | 
     return f"{base} — {description}"
 
 
+def error_body_message(body: object) -> str:
+    """Return the `message` of a DHIS2 error envelope, or an empty string when the body carries none."""
+    message = body.get("message") if isinstance(body, dict) else None
+    return message if isinstance(message, str) else ""
+
+
+def format_redirect_message(method: str, path: str, location: str | None) -> str:
+    """Build the message for a redirect answered where DHIS2 should have answered the request itself.
+
+    The query of the target is left out: a login redirect can carry a token in it.
+    """
+    target = f" to {location.partition('?')[0]}" if location else ""
+    return (
+        f"{method} {path} was answered with a redirect{target}, so DHIS2 did not handle the request. "
+        "A session that has ended, a sign-in page in front of DHIS2, or a base URL that has moved does this."
+    )
+
+
 class Dhis2ClientError(Exception):
     """Base class for all dhis2w-client errors."""
 

@@ -1597,13 +1597,12 @@ async def adhoc_sql_view(
 ) -> Any:
     """Register a throwaway SqlView, execute it once, delete it on the way out."""
     async with open_client(profile) as client:
-        kwargs = dict(variables) if variables else {}
         return await client.sql_views.runner.adhoc(
             name,
             sql,
             view_type=view_type,
             keep=keep,
-            **kwargs,
+            variables=variables,
         )
 
 

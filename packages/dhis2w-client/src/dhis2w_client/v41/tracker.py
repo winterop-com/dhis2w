@@ -27,6 +27,7 @@ without parsing `bundleReport`.
 
 from __future__ import annotations
 
+import itertools
 from collections.abc import Mapping, Sequence
 from datetime import date, datetime
 from typing import TYPE_CHECKING, Any
@@ -273,7 +274,8 @@ class TrackerAccessor:
 
         `org_unit` (+ `ou_mode`) scope the enrollment list. Default mode
         `DESCENDANTS` includes child OUs, which matches DHIS2's capture
-        app default.
+        app default. Every page is read; `page_size` is how many
+        enrollments one request asks for.
 
         "Required" here means "non-repeatable" per DHIS2's program-stage
         model. Repeatable stages (e.g. weekly checkups) don't have a
@@ -289,12 +291,17 @@ class TrackerAccessor:
             "pageSize": page_size,
         }
         if org_unit is not None:
-            params["orgUnit"] = org_unit
-            params["ouMode"] = ou_mode
-        raw = await self._client.get_raw("/api/tracker/enrollments", params=params)
-        # DHIS2 response key varies across versions: `instances` in newer tracker
-        # endpoints, `enrollments` in older ones. Accept either.
-        rows = raw.get("instances") or raw.get("enrollments") or []
+            params["orgUnits"] = org_unit
+            params["orgUnitMode"] = ou_mode
+        rows: list[Any] = []
+        for page in itertools.count(1):
+            raw = await self._client.get_raw("/api/tracker/enrollments", params={**params, "page": page})
+            # DHIS2 response key varies across versions: `instances` in newer tracker
+            # endpoints, `enrollments` in older ones. Accept either.
+            found = raw.get("instances") or raw.get("enrollments") or []
+            rows.extend(found)
+            if len(found) < page_size:
+                break
         outstanding: list[OutstandingEnrollment] = []
         for row in rows:
             if not isinstance(row, dict):

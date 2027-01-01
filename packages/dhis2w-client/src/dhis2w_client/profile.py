@@ -30,7 +30,7 @@ class Profile(BaseModel):
     falls back to `DHIS2_VERSION` env var (`41`/`42`/`43`), then to v43.
     """
 
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(frozen=True, hide_input_in_errors=True)
 
     base_url: str
     auth: Literal["pat", "basic", "oauth2", "session"]

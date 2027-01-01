@@ -16,7 +16,7 @@ class BasicAuth(BaseModel):
     it. `headers()` reads the plain attribute to build the Authorization header.
     """
 
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(frozen=True, hide_input_in_errors=True)
 
     username: str
     password: str = Field(repr=False)

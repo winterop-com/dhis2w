@@ -278,3 +278,25 @@ async def test_capture_no_browser_prints_url(capsys: pytest.CaptureFixture[str])
     captured = capsys.readouterr()
     assert auth_url in captured.err
     assert "Open this URL in a browser to authenticate" in captured.err
+
+
+async def test_capture_returns_while_an_unused_connection_stays_open() -> None:
+    """A browser opens connections it never sends on, and the login does not wait for them."""
+    port = _free_port()
+    redirect_uri = f"http://127.0.0.1:{port}"
+    capture = asyncio.create_task(capture_code(redirect_uri, "state", auth_url=_STUB_AUTH_URL, open_browser=False))
+    for _ in range(30):
+        try:
+            _, idle = await asyncio.open_connection("127.0.0.1", port)
+            break
+        except OSError:
+            await asyncio.sleep(0.05)
+    else:
+        raise AssertionError("receiver never started")
+    try:
+        async with httpx2.AsyncClient(timeout=2.0) as client:
+            page = await client.get(f"{redirect_uri}/?code=abc&state=state")
+        assert await asyncio.wait_for(capture, timeout=1.0) == "abc"
+        assert "Authentication successful" in page.text
+    finally:
+        idle.close()

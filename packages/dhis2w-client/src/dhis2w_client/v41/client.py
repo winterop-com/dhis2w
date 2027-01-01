@@ -25,6 +25,8 @@ from dhis2w_client.errors import (
     Dhis2ApiError,
     UnsupportedVersionError,
     VersionPinMismatchError,
+    error_body_message,
+    format_redirect_message,
     format_unauthorized_message,
 )
 from dhis2w_client.generated import Dhis2, available_versions, load
@@ -101,15 +103,6 @@ _LOGIN_PATH = "/login"
 
 # The largest answer the DHIS2-shape probe parses.
 _PROBE_MAX_BYTES = 1024 * 1024
-
-
-def _body_message(body: object) -> str:
-    """The `message` of a DHIS2 error envelope, or an empty string when the body carries none."""
-    if isinstance(body, dict):
-        message = body.get("message")
-        if isinstance(message, str):
-            return message
-    return ""
 
 
 class Dhis2Client:
@@ -472,6 +465,13 @@ class Dhis2Client:
         except Exception:  # noqa: BLE001 — probe is best-effort; fall back to original URL
             return candidate
         final = Dhis2Client._instance_root(response.url)
+        if (
+            Dhis2Client._same_origin(candidate, final)
+            and len(final) < len(candidate)
+            and await Dhis2Client._probe_looks_like_dhis2(candidate, verify=verify, deadline=deadline)
+        ):
+            # DHIS2 itself is served under a path that reads like an app's, such as `/apps/dhis2`.
+            return candidate
         if trust_target or Dhis2Client._same_origin(candidate, final):
             return final
         if not Dhis2Client._cross_origin_target_is_trusted(candidate, final):
@@ -880,6 +880,11 @@ class Dhis2Client:
                 raise AuthenticationError(
                     format_unauthorized_message(method, path, response.headers.get("WWW-Authenticate"))
                 )
+            if 300 <= response.status_code < 400:
+                raise Dhis2ApiError(
+                    status_code=response.status_code,
+                    message=format_redirect_message(method, path, response.headers.get("Location")),
+                )
             if response.status_code >= 400:
                 body: Any
                 try:
@@ -888,7 +893,7 @@ class Dhis2Client:
                     body = response.text
                 raise Dhis2ApiError(
                     status_code=response.status_code,
-                    message=_body_message(body) or response.reason_phrase,
+                    message=error_body_message(body) or response.reason_phrase,
                     body=body,
                 )
         return response

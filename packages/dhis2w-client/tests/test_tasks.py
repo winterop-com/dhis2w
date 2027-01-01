@@ -331,6 +331,7 @@ async def test_poll_once_empty_feed_returns_nothing(server_version: str, mock_sy
     respx.get("https://dhis2.example/api/system/tasks/ANALYTICS_TABLE/fresh").mock(
         return_value=httpx.Response(200, json=[]),
     )
+    respx.get("https://dhis2.example/api/jobConfigurations/fresh").mock(return_value=httpx.Response(404, json={}))
 
     client = Dhis2Client("https://dhis2.example", auth=BasicAuth(username="a", password="b"))
     try:
@@ -382,8 +383,21 @@ async def test_await_completion_reads_the_job_configuration_when_the_feed_is_cle
 
 
 @respx.mock
-async def test_an_empty_feed_before_any_row_keeps_waiting(monkeypatch: pytest.MonkeyPatch) -> None:
-    """An empty feed on the first polls means the job has not started; the job configuration is not consulted."""
+@pytest.mark.parametrize(
+    "configuration",
+    [
+        httpx.Response(200, json={"jobStatus": "SCHEDULED", "lastExecutedStatus": "NOT_STARTED"}),
+        httpx.Response(
+            200, json={"jobStatus": "SCHEDULED", "lastExecutedStatus": "COMPLETED", "schedulingType": "CRON"}
+        ),
+        httpx.Response(404, json={"message": "no such job"}),
+    ],
+    ids=["not-started", "the-run-before", "no-configuration"],
+)
+async def test_an_empty_feed_before_any_row_keeps_waiting(
+    monkeypatch: pytest.MonkeyPatch, configuration: httpx.Response
+) -> None:
+    """An empty feed on the first polls is a job that has not started, unless its configuration says it ended."""
 
     async def _instant_sleep(_: float) -> None:
         return None
@@ -396,13 +410,31 @@ async def test_an_empty_feed_before_any_row_keeps_waiting(monkeypatch: pytest.Mo
             _notifications([{"uid": "n1", "message": "done", "completed": True}]),
         ],
     )
-    configuration = respx.get("https://dhis2.example/api/jobConfigurations/uid123")
+    respx.get("https://dhis2.example/api/jobConfigurations/uid123").mock(return_value=configuration)
 
     async with Dhis2Client("https://dhis2.example", auth=BasicAuth(username="admin", password="district")) as client:
         completion = await client.tasks.await_completion(("ANALYTICS_TABLE", "uid123"), timeout=30)
 
-    assert not configuration.called
     assert completion.message == "done"
+
+
+@respx.mock
+async def test_a_job_that_fails_before_the_first_poll_is_reported(
+    server_version: str, mock_system_info: Callable[..., None]
+) -> None:
+    """A job that runs once and wiped its feed already has its outcome in the job configuration."""
+    mock_system_info(server_version)
+    respx.get("https://dhis2.example/api/system/tasks/ANALYTICS_TABLE/uid123").mock(return_value=_notifications([]))
+    respx.get("https://dhis2.example/api/jobConfigurations/uid123").mock(
+        return_value=httpx.Response(
+            200, json={"jobStatus": "DISABLED", "lastExecutedStatus": "FAILED", "schedulingType": "ONCE_ASAP"}
+        )
+    )
+
+    async with Dhis2Client("https://dhis2.example", auth=BasicAuth(username="admin", password="district")) as client:
+        completion = await client.tasks.await_completion(("ANALYTICS_TABLE", "uid123"), timeout=30)
+
+    assert completion.level == "ERROR"
 
 
 @respx.mock

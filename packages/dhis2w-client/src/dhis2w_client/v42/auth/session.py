@@ -14,7 +14,7 @@ class SessionCookieAuth(BaseModel):
     it. `headers()` reads the plain attribute to build the Cookie header.
     """
 
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(frozen=True, hide_input_in_errors=True)
 
     cookie: str = Field(repr=False)
 
