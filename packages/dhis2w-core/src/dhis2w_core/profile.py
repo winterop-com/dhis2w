@@ -23,6 +23,7 @@ Resolution precedence (highest wins):
 from __future__ import annotations
 
 import os
+import tempfile
 import tomllib
 from pathlib import Path
 from typing import Literal
@@ -33,6 +34,7 @@ from dhis2w_client.profile import (
     InvalidProfileNameError,
     NoProfileError,
     Profile,
+    ProfileOrigin,
     UnknownProfileError,
     validate_profile_name,
 )
@@ -239,8 +241,23 @@ def write_profiles_file(path: Path, data: ProfilesFile) -> None:
         payload["default"] = data.default
     if data.profiles:
         payload["profiles"] = {name: _profile_to_toml_dict(profile) for name, profile in data.profiles.items()}
-    path.write_text(tomli_w.dumps(payload), encoding="utf-8")
-    path.chmod(0o600)
+    _write_private_file(path, tomli_w.dumps(payload))
+
+
+def _write_private_file(path: Path, text: str) -> None:
+    """Replace `path` in one step with a file only its owner can read, at no moment any wider.
+
+    A symlinked `path` stays a symlink; the file it points to is the one replaced.
+    """
+    target = path.resolve()
+    descriptor, temporary = tempfile.mkstemp(prefix=f".{target.name}.", dir=target.parent)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+            handle.write(text)
+        Path(temporary).replace(target)
+    except BaseException:
+        Path(temporary).unlink(missing_ok=True)
+        raise
 
 
 # ---------------------------------------------------------------------------
@@ -311,7 +328,8 @@ def _resolve_raw(name: str | None, *, start: Path | None) -> ResolvedProfile:
     # 3. Raw env (DHIS2_URL + creds) — CI-friendly, no TOML needed.
     raw = _profile_from_env_raw_client()
     if raw is not None:
-        return ResolvedProfile(name="<env>", profile=raw, source="env-raw", layer="env")
+        named = raw.with_origin(ProfileOrigin(name="<env>"))
+        return ResolvedProfile(name="<env>", profile=named, source="env-raw", layer="env")
     # 4. Project TOML default.
     # 5. Global TOML default.
     catalog = load_catalog(start=start)
@@ -342,7 +360,9 @@ def _resolve_by_name(
     layer: ProfileLayer = "project-toml" if entry.source == "project-toml" else "global-toml"
     return ResolvedProfile(
         name=name,
-        profile=entry.profile,
+        profile=entry.profile.with_origin(
+            ProfileOrigin(name=name, scope="project" if layer == "project-toml" else "global")
+        ),
         source=reported_source,
         layer=layer,
         source_path=entry.source_path,

@@ -69,8 +69,8 @@ d2w apps hub-url --set https://hub.example.org
 
 `d2w apps update --all` is the one non-trivial bit of logic. The
 service walks every installed app, matches each to a hub catalog entry
-via `app_hub_id`, picks the version with the highest numeric semver,
-and either installs it (if newer than the local version) or marks the
+via `app_hub_id`, picks the highest stable version whose DHIS2 range
+holds the connected server, and either installs it (if newer than the local version) or marks the
 app `UP_TO_DATE` / `SKIPPED` / `FAILED`. The CLI renders the resulting
 `UpdateSummary` as a Rich table:
 
@@ -83,7 +83,9 @@ broken    Broken Hub App  1.0     2.0     FAILED   (HTTP 500)
 ```
 
 `--dry-run` runs the same walk but reports `AVAILABLE` instead of
-installing — useful to preview what `--all` would do.
+installing — useful to preview what `--all` would do. Any `FAILED` row
+makes `apps update` and `apps restore` exit 1. To install a pre-release,
+or a version outside its stated range, pass its version id to `apps add`.
 
 ## Snapshot / restore
 

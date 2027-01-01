@@ -26,7 +26,13 @@ from typing import Any, Protocol, cast, runtime_checkable
 import httpx2
 
 from dhis2w_client._bounded import read_capped
-from dhis2w_client.errors import AuthenticationError, Dhis2ApiError, format_unauthorized_message
+from dhis2w_client.errors import (
+    AuthenticationError,
+    Dhis2ApiError,
+    error_body_message,
+    format_redirect_message,
+    format_unauthorized_message,
+)
 
 _DEFAULT_CHUNK_SIZE = 64 * 1024  # 64 KiB balances syscall count vs chunk overhead.
 
@@ -66,7 +72,7 @@ async def stream_to_sink(
     `sink` chunk by chunk and never fully buffered.
 
     Raises `RuntimeError` if the client is not connected, `AuthenticationError`
-    on 401, and `Dhis2ApiError` on any other 4xx / 5xx (the small error body is
+    on 401, and `Dhis2ApiError` on a redirect or any other 4xx / 5xx (the small error body is
     buffered so the exception carries it). A Path sink is never created when the
     request fails before the first byte is written.
     """
@@ -82,6 +88,11 @@ async def stream_to_sink(
 
     bytes_written = 0
     async with http.stream(method, path, params=query_params, headers=headers) as response:
+        if 300 <= response.status_code < 400:
+            raise Dhis2ApiError(
+                status_code=response.status_code,
+                message=format_redirect_message(method, path, response.headers.get("Location")),
+            )
         if response.status_code >= 400:
             # 4xx / 5xx responses are small; buffer the body for the error.
             limit = client._max_response_bytes  # noqa: SLF001
@@ -100,7 +111,7 @@ async def stream_to_sink(
                 )
             raise Dhis2ApiError(
                 status_code=response.status_code,
-                message=response.reason_phrase,
+                message=error_body_message(body) or response.reason_phrase,
                 body=body,
             )
         if isinstance(sink, Path):

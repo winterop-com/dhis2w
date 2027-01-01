@@ -216,6 +216,8 @@ class ValidationAccessor:
             params["page"] = page
         if page_size is not None:
             params["pageSize"] = page_size
+        if page is None and page_size is None:
+            params["paging"] = "false"
         raw = await self._client.get_raw("/api/validationResults", params=params)
         return parse_collection(raw, "validationResults", ValidationResult)
 

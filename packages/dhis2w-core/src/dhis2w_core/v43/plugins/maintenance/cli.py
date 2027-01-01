@@ -8,11 +8,11 @@ from collections.abc import Callable, Coroutine
 from typing import TYPE_CHECKING, Annotated, Any
 
 import typer
-from rich.console import Console
 from rich.table import Table
 
 from dhis2w_core.cli_output import is_json_output
 from dhis2w_core.profile import Profile, profile_from_env
+from dhis2w_core.rich_console import CliConsole
 
 if TYPE_CHECKING:
     from dhis2w_client.v43 import NotificationLevel, WebMessageResponse
@@ -50,7 +50,7 @@ app.add_typer(validation_app, name="validation")
 app.add_typer(predictors_app, name="predictors")
 validation_app.add_typer(validation_result_app, name="result")
 
-_console = Console()
+_console = CliConsole()
 
 
 def _colorize_level(level: NotificationLevel | str | None) -> str:
@@ -88,6 +88,9 @@ def task_types_command() -> None:
     from dhis2w_core.v43.plugins.maintenance import service
 
     names = asyncio.run(service.list_task_types(profile_from_env()))
+    if is_json_output():
+        typer.echo(json.dumps(names, indent=2))
+        return
     if not names:
         typer.echo("no task types reported by this instance")
         return
@@ -107,6 +110,9 @@ def task_list_command(
     from dhis2w_core.v43.plugins.maintenance import service
 
     uids = asyncio.run(service.list_task_ids(profile_from_env(), task_type))
+    if is_json_output():
+        typer.echo(json.dumps(uids, indent=2))
+        return
     if not uids:
         typer.echo(f"no {task_type} tasks recorded on this instance")
         return
@@ -154,7 +160,7 @@ def task_status_command(
 
     notifications = asyncio.run(service.get_task_notifications(profile_from_env(), task_type, task_uid))
     if is_json_output():
-        typer.echo(json.dumps([n.model_dump(exclude_none=True) for n in notifications], indent=2))
+        typer.echo(json.dumps([n.model_dump(mode="json", exclude_none=True) for n in notifications], indent=2))
         return
     table = Table(title=f"{task_type}/{task_uid} ({len(notifications)} notifications)")
     for column in ("time", "level", "completed", "message"):
@@ -705,10 +711,15 @@ def validation_validate_expression_command(
     description = asyncio.run(
         service.describe_expression(profile_from_env(), expression, context=typed_context),
     )
-    marker = "[green]OK[/green]" if description.valid else "[red]INVALID[/red]"
-    _console.print(f"{marker}  {description.message or '-'}")
-    if description.description:
-        _console.print(f"  description: {description.description}")
+    if is_json_output():
+        typer.echo(description.model_dump_json(indent=2, exclude_none=True))
+    else:
+        marker = "[green]OK[/green]" if description.valid else "[red]INVALID[/red]"
+        _console.print(f"{marker}  {description.message or '-'}")
+        if description.description:
+            _console.print(f"  description: {description.description}")
+    if not description.valid:
+        raise typer.Exit(1)
 
 
 @validation_result_app.command("list")

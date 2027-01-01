@@ -122,7 +122,7 @@ class TokenStore(Protocol):
 
 `dhis2w-core` provides a SQLAlchemy+SQLite implementation backed by `.dhis2/tokens.sqlite`. A future keyring-backed implementation can be swapped in without touching `OAuth2Auth`.
 
-`dhis2w_core.client_context.token_store_key()` composes the row key as `profile:<name>:<base_url>:<client_id>`, so two profiles that resolve to the same name on different instances or different OAuth clients never read each other's token. `scope_from_resolved()` picks the file from `ResolvedProfile.layer` — the TOML the entry physically lives in — so a project profile stores its token in the project `.dhis2/tokens.sqlite` whether it was selected by `-p name` or reached through the default chain.
+Every command reads the token of the name and file scope its profile was resolved under (`Profile.origin`), which is where `d2w profile login` stored it. `dhis2w_core.client_context.token_store_key()` composes the row key as `profile:<name>:<base_url>:<client_id>`, so two profiles that resolve to the same name on different instances or different OAuth clients never read each other's token. `scope_from_resolved()` picks the file from `ResolvedProfile.layer` — the TOML the entry physically lives in — so a project profile stores its token in the project `.dhis2/tokens.sqlite` whether it was selected by `-p name` or reached through the default chain.
 
 ## DHIS2 server prerequisites (v2.42)
 

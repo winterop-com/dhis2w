@@ -107,6 +107,9 @@ def authority_list_command(
     from dhis2w_core.v43.plugins.user_role import service
 
     auths = asyncio.run(service.list_authorities(profile_from_env(), uid))
+    if is_json_output():
+        typer.echo(json.dumps(auths, indent=2))
+        return
     for auth in auths:
         typer.echo(auth)
 

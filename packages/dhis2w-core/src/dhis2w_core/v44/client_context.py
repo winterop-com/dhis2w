@@ -26,14 +26,16 @@ def build_auth(
     profile: Profile,
     *,
     profile_name: str | None = None,
-    scope: str = "global",
+    scope: str | None = None,
     open_browser: bool = True,
 ) -> AuthProvider:
     """Construct an `AuthProvider` matching the profile's auth kind.
 
     `profile_name` and `scope` only matter for `auth="oauth2"` — they pick the
-    token-store key and the DB file location. When omitted for oauth2, fall
-    back to `DHIS2_PROFILE` env var or a synthetic store key.
+    token-store key and the DB file location. When omitted, they come from
+    where the profile was resolved (`Profile.origin`), so every command reads the
+    token `d2w profile login` stored. A profile built in code falls back to the
+    `DHIS2_PROFILE` env var or a synthetic store key, in the global store.
 
     `open_browser` only matters for `auth="oauth2"`. When False, the CLI prints
     the authorization URL to stderr instead of launching the system browser —
@@ -58,7 +60,7 @@ def _build_oauth2(
     profile: Profile,
     *,
     profile_name: str | None,
-    scope: str,
+    scope: str | None,
     open_browser: bool,
 ) -> OAuth2Auth:
     if not profile.client_id:
@@ -69,8 +71,10 @@ def _build_oauth2(
         raise ValueError("profile.auth == 'oauth2' requires a scope (2.44 allows openid, email, profile, username)")
     if not profile.redirect_uri:
         raise ValueError("profile.auth == 'oauth2' requires redirect_uri")
-    name = profile_name or os.environ.get("DHIS2_PROFILE") or "default"
-    store = token_store_for_scope(scope, token_type=OAuth2Token)
+    origin = profile.origin
+    name = profile_name or (origin.name if origin else None) or os.environ.get("DHIS2_PROFILE") or "default"
+    store_scope = scope or (origin.scope if origin else "global")
+    store = token_store_for_scope(store_scope, token_type=OAuth2Token)
     return OAuth2Auth(
         base_url=profile.base_url,
         client_id=profile.client_id,
@@ -119,7 +123,7 @@ async def open_client(
     profile: Profile,
     *,
     profile_name: str | None = None,
-    scope: str = "global",
+    scope: str | None = None,
     allow_version_fallback: bool = False,
     retry_policy: RetryPolicy | None = None,
     http_limits: httpx2.Limits | None = None,
@@ -185,4 +189,8 @@ async def open_client(
         max_response_bytes=max_response_bytes,
         deadline=deadline,
     ) as client:
-        yield client
+        try:
+            yield client
+        finally:
+            if isinstance(auth, OAuth2Auth):
+                await auth.close()

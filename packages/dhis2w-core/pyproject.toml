@@ -32,7 +32,7 @@ dependencies = [
 Homepage = "https://github.com/winterop-com/dhis2w"
 Documentation = "https://winterop-com.github.io/dhis2w/"
 Repository = "https://github.com/winterop-com/dhis2w"
-Changelog = "https://github.com/winterop-com/dhis2w/blob/main/CHANGELOG.md"
+Changelog = "https://github.com/winterop-com/dhis2w/releases"
 
 [project.optional-dependencies]
 testing = [

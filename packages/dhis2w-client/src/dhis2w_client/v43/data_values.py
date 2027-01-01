@@ -37,6 +37,7 @@ from collections.abc import AsyncIterable, AsyncIterator, Iterable, Mapping, Seq
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from dhis2w_client.errors import Dhis2ApiError
 from dhis2w_client.generated.v43.oas import DataValue, DataValueSet
 from dhis2w_client.v43.envelopes import WebMessageResponse
 
@@ -216,17 +217,15 @@ class DataValuesAccessor:
         `WebMessageResponse` per chunk; callers that want aggregate counts
         should walk `import_count()` across the list and sum.
 
-        Skips values whose DataElement isn't in any DataSet (counted in the
-        first response's import-count under `ignored`).
+        A chunk DHIS2 refuses, in whole or in part, does not stop the ones
+        after it: its answer is in the list with the others. Check `status` and
+        `conflict_rows()` of each. Values whose DataElement is in no DataSet are
+        sent without one, so DHIS2 says what it makes of them.
         """
         dataelement_to_dataset = await self._build_dataelement_to_dataset()
-        grouped: dict[str, list[dict[str, Any]]] = {}
+        grouped: dict[str | None, list[dict[str, Any]]] = {}
         for value in values:
-            if value.dataElement is None:
-                continue
-            dataset_id = dataelement_to_dataset.get(value.dataElement)
-            if dataset_id is None:
-                continue
+            dataset_id = dataelement_to_dataset.get(value.dataElement or "")
             grouped.setdefault(dataset_id, []).append(value.model_dump(by_alias=True, exclude_none=True, mode="json"))
         params: dict[str, Any] = {}
         if force:
@@ -237,13 +236,16 @@ class DataValuesAccessor:
         for dataset_id, dumped in grouped.items():
             for start in range(0, len(dumped), chunk_size):
                 chunk = dumped[start : start + chunk_size]
-                raw = await self._client._request(  # noqa: SLF001
-                    "POST",
-                    "/api/dataValueSets",
-                    params=params,
-                    json={"dataSet": dataset_id, "dataValues": chunk},
-                )
-                body = raw.json() if raw.content else {}
+                envelope: dict[str, Any] = {"dataValues": chunk}
+                if dataset_id is not None:
+                    envelope["dataSet"] = dataset_id
+                try:
+                    body = await self._client.post_raw("/api/dataValueSets", body=envelope, params=params)
+                except Dhis2ApiError as error:
+                    if error.web_message is None:
+                        raise
+                    responses.append(WebMessageResponse.model_validate(error.body))
+                    continue
                 responses.append(WebMessageResponse.model_validate(body))
         return responses
 

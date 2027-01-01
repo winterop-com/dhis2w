@@ -105,9 +105,26 @@ def run_app(app: typer.Typer) -> NoReturn:
         _render("DHIS2 error", str(exc))
     except httpx2.HTTPError as exc:
         _render_transport_error(exc)
+    except TimeoutError as exc:
+        _render("error", str(exc) or "timed out")
+    except (KeyError, IndexError):
+        raise
     except LookupError as exc:
         _render("error", str(exc))
+    except ValueError as exc:
+        if not _is_deliberate(exc):
+            raise
+        _render("error", str(exc))
     sys.exit(0)
+
+
+def _is_deliberate(exc: ValueError) -> bool:
+    """True for a plain `ValueError` raised by this project's own code, which words it for the user."""
+    traceback = exc.__traceback__
+    while traceback is not None and traceback.tb_next is not None:
+        traceback = traceback.tb_next
+    module = traceback.tb_frame.f_globals.get("__name__", "") if traceback is not None else ""
+    return type(exc) is ValueError and str(module).startswith("dhis2w")
 
 
 def _render_diagnostics(exc: CliUserError) -> NoReturn:

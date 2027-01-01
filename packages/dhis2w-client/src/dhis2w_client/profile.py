@@ -12,10 +12,19 @@ import os
 import re
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_validator
+from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, field_serializer, field_validator
 from pydantic_core.core_schema import SerializationInfo
 
 from dhis2w_client.generated import Dhis2
+
+
+class ProfileOrigin(BaseModel):
+    """The name a profile was resolved under and the file scope that holds it."""
+
+    model_config = ConfigDict(frozen=True)
+
+    name: str
+    scope: Literal["project", "global"] = "global"
 
 
 class Profile(BaseModel):
@@ -30,7 +39,7 @@ class Profile(BaseModel):
     falls back to `DHIS2_VERSION` env var (`41`/`42`/`43`), then to v43.
     """
 
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(frozen=True, hide_input_in_errors=True)
 
     base_url: str
     auth: Literal["pat", "basic", "oauth2", "session"]
@@ -57,6 +66,18 @@ class Profile(BaseModel):
     """
     version: Dhis2 | None = None
     """Plugin-tree hint (see class docstring). Wire version is auto-detected on connect()."""
+    _origin: ProfileOrigin | None = PrivateAttr(default=None)
+
+    @property
+    def origin(self) -> ProfileOrigin | None:
+        """Where this profile was resolved from, or None for one built in code."""
+        return self._origin
+
+    def with_origin(self, origin: ProfileOrigin) -> Profile:
+        """Return the same profile carrying where it was resolved from, which is not part of any dump."""
+        named = self.model_copy()
+        named._origin = origin
+        return named
 
     @field_serializer("token", "password", "client_secret", "cookie", "xsrf_token")
     def _redact(self, value: str | None, info: SerializationInfo) -> str | None:

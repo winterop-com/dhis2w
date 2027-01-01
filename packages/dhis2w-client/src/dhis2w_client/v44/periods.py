@@ -216,7 +216,7 @@ def _shift_period_id(period_id: str, delta: int) -> str:
     if parsed.kind is PeriodKind.WEEKLY:
         next_week_anchor = parsed.start + timedelta(days=delta * 7)
         iso_year, iso_week, _ = next_week_anchor.isocalendar()
-        return f"{iso_year}W{iso_week:02d}"
+        return f"{iso_year}W{iso_week}"
     if parsed.kind is PeriodKind.MONTHLY:
         year, month = parsed.start.year, parsed.start.month
         return _format_monthly(year, month + delta)

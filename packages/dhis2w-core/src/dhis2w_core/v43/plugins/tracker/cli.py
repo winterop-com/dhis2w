@@ -96,7 +96,7 @@ def list_command(
         str | None, typer.Option("--fields", help="DHIS2 field selector (comma-separated; nest with []).")
     ] = None,
     filter: Annotated[
-        str | None, typer.Option("--filter", help="Attribute filter 'ATTR_UID:op:value' (repeatable).")
+        list[str] | None, typer.Option("--filter", help="Attribute filter 'ATTR_UID:op:value' (repeatable).")
     ] = None,
     page_size: Annotated[int, typer.Option("--page-size")] = 50,
     page: Annotated[int | None, typer.Option("--page", help="1-based page number.")] = None,

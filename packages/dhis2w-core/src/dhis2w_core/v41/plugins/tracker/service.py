@@ -141,7 +141,7 @@ async def list_tracked_entities(
     org_unit: str | None = None,
     ou_mode: str = "DESCENDANTS",
     fields: str | None = None,
-    filter: str | None = None,
+    filter: str | list[str] | None = None,
     page_size: int = 50,
     page: int | None = None,
     updated_after: str | None = None,
@@ -150,7 +150,7 @@ async def list_tracked_entities(
 
     At minimum, supply one of `program`, `tracked_entity_type`, or
     `tracked_entities` (comma-separated UIDs). `program` must point at a
-    tracker program (programType=WITH_REGISTRATION).
+    tracker program (programType=WITH_REGISTRATION). Several `filter` values all have to match.
     """
     params: dict[str, Any] = {"orgUnitMode": ou_mode, "pageSize": page_size}
     if program is not None:

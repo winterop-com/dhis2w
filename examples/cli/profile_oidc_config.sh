@@ -5,16 +5,17 @@ set -euo pipefail
 
 # Option 1 — pass the DHIS2 base URL. The command appends /.well-known/openid-configuration
 # itself, validates the response, and writes a profile with auth=oauth2 + the client creds.
-d2w profile oidc-config http://localhost:8080 \
+# The client secret comes from DHIS2_OAUTH_CLIENT_SECRET or a hidden prompt, never from an option.
+DHIS2_OAUTH_CLIENT_SECRET=dhis2-utils-local-secret-do-not-use-in-prod \
+    d2w profile oidc-config http://localhost:8080 \
     --name example_oidc_discovered \
     --client-id dhis2-utils-local \
-    --client-secret dhis2-utils-local-secret-do-not-use-in-prod \
     --local
 
 # Option 2 — same idea, but pass the full discovery URL (accepted as-is):
 # d2w profile oidc-config http://localhost:8080/.well-known/openid-configuration \
 #     --name example_oidc_discovered \
-#     --client-id dhis2-utils-local --client-secret ...
+#     --client-id dhis2-utils-local
 
 # Verify the saved profile round-trips against DHIS2.
 d2w profile verify example_oidc_discovered || true

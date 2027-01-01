@@ -28,7 +28,7 @@ from dhis2w_core.profile import (
     validate_profile_name,
     write_profiles_file,
 )
-from dhis2w_core.token_store import token_store_for_scope
+from dhis2w_core.token_store import delete_stored_tokens, rename_stored_tokens, token_store_for_scope
 from dhis2w_core.v41.client_context import scope_from_resolved, token_store_key
 
 # ---------------------------------------------------------------------------
@@ -333,7 +333,10 @@ def add_profile(
 
 
 def remove_profile(name: str, *, scope: str | None = None, start: Path | None = None) -> Path:
-    """Remove a profile. If `scope` is None, remove from whichever file holds it."""
+    """Remove a profile and its cached sign-in. If `scope` is None, remove from whichever file holds it.
+
+    Removing the default leaves the file without one, so no later command reaches another server unasked.
+    """
     catalog = load_catalog(start=start)
     if name not in catalog.merged:
         raise UnknownProfileError(f"no profile named {name!r}")
@@ -348,16 +351,17 @@ def remove_profile(name: str, *, scope: str | None = None, start: Path | None = 
         raise UnknownProfileError(f"profile {name!r} is not in {target}")
     del data.profiles[name]
     if data.default == name:
-        data.default = next(iter(data.profiles), None)
+        data.default = None
     write_profiles_file(target, data)
+    delete_stored_tokens(target, name)
     return target
 
 
 def rename_profile(old_name: str, new_name: str, *, start: Path | None = None) -> Path:
     """Rename a profile in-place inside whichever file holds it.
 
-    Preserves scope (project / global) and updates the `default` key if the
-    renamed profile was the default. Raises `UnknownProfileError` if `old_name`
+    Preserves scope (project / global), keeps the cached sign-in and updates the
+    `default` key if the renamed profile was the default. Raises `UnknownProfileError` if `old_name`
     isn't defined, `InvalidProfileNameError` if `new_name` fails validation,
     and `ProfileAlreadyExistsError` if `new_name` already exists elsewhere.
     """
@@ -386,6 +390,8 @@ def rename_profile(old_name: str, new_name: str, *, start: Path | None = None) -
     if data.default == old_name:
         data.default = new_name
     write_profiles_file(origin_path, data)
+    if new_name != old_name:
+        rename_stored_tokens(origin_path, old_name, new_name)
     return origin_path
 
 

@@ -33,6 +33,8 @@ from pydantic import BaseModel, ConfigDict
 from rich.console import Console, OverflowMethod
 from rich.table import Table
 
+from dhis2w_core.rich_console import CliConsole
+
 
 class ConflictRowLike(Protocol):
     """One conflict or error report row, as every version tree's `ConflictRow` shapes it."""
@@ -86,7 +88,7 @@ class WebMessageLike(Protocol):
         ...
 
 
-_console = Console()
+_console = CliConsole()
 
 
 JSON_OUTPUT: ContextVar[bool] = ContextVar("dhis2_json_output", default=False)

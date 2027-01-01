@@ -47,7 +47,7 @@ async with open_client(profile_from_env()) as client:
     total_imported = sum((env.import_count().imported if env.import_count() else 0) for env in envelopes)
     print(f"posted {len(envelopes)} group(s)  total imported={total_imported}")
     for env in envelopes:
-        print(f"  status={env.status}  message={env.message!r}")
+        print(f"  status={env.status}  message={env.message!r}  refused={env.conflict_rows()}")
 
     # Read back. `/api/dataValueSets` returns the typed DataValueSet shape;
     # validate the raw dict through the pydantic model.
@@ -120,7 +120,7 @@ async with open_client(profile_from_env()) as client:
 
 ## When to use which write path
 
-`import_grouped_by_dataset(values)` is the safe cross-version default. It pre-fetches each `DataElement`'s `DataSet` membership and POSTs one `{"dataSet": …, "dataValues": [...]}` envelope per group — required on DHIS2 v43 for any DE that belongs to multiple DataSets (DHIS2_ISSUES.md #35: v43 rejects mixed batches with `409 E8002`). v41 + v42 accept the same envelope shape, so the call is portable.
+`import_grouped_by_dataset(values)` is the safe cross-version default. It pre-fetches each `DataElement`'s `DataSet` membership and POSTs one `{"dataSet": …, "dataValues": [...]}` envelope per group — required on DHIS2 v43 for any DE that belongs to multiple DataSets (DHIS2_ISSUES.md #35: v43 rejects mixed batches with `409 E8002`). v41 + v42 accept the same envelope shape, so the call is portable. Every chunk is sent and every answer returned, a refused one included, so check `status` and `conflict_rows()` of each. A value whose `DataElement` is in no `DataSet` is sent without one, and DHIS2's answer says what it made of it.
 
 `client.data_values.stream(values, ...)` is the streaming alternative for very large imports — wraps the values as an async-byte stream so httpx2 doesn't have to materialise the full payload in memory.
 

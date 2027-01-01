@@ -36,6 +36,9 @@ jobs:
       - name: Lint (ruff + mypy + pyright)
         run: make lint
 
+      - name: Check that lint had nothing to rewrite
+        run: git diff --exit-code
+
       - name: Check example paths and references resolve
         run: make check-examples
 

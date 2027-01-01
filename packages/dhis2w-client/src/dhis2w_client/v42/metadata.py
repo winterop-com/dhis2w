@@ -34,9 +34,10 @@ import asyncio
 from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING, Any
 
+import httpx2
 from pydantic import BaseModel, ConfigDict, Field
 
-from dhis2w_client.errors import Dhis2ApiError
+from dhis2w_client.errors import AuthenticationError, Dhis2ApiError, Dhis2ClientError
 from dhis2w_client.generated.v42.oas import SharingObject, Status
 from dhis2w_client.v42.envelopes import WebMessageResponse
 from dhis2w_client.v42.json_patch import JsonPatchOp
@@ -78,8 +79,10 @@ _USAGE_PATTERNS: dict[str, tuple[tuple[str, str], ...]] = {
         # Indicator numerator / denominator / predictor generators embed DE UIDs
         # as `#{<uid>}` expressions — ilike on the raw text catches them.
         ("indicators", "numerator:ilike:{uid}"),
+        ("indicators", "denominator:ilike:{uid}"),
         ("predictors", "generator.expression:ilike:{uid}"),
         ("validationRules", "leftSide.expression:ilike:{uid}"),
+        ("validationRules", "rightSide.expression:ilike:{uid}"),
     ),
     "indicators": (
         ("visualizations", "dataDimensionItems.indicator.id:eq:{uid}"),
@@ -179,7 +182,8 @@ class BulkPatchError(BaseModel):
 
     uid: str
     resource: str
-    status_code: int
+    status_code: int | None
+    """What DHIS2 answered, or `None` when the request got no answer, so the write may have been applied."""
     message: str
 
 
@@ -219,7 +223,8 @@ class BulkSharingError(BaseModel):
 
     uid: str
     resource: str
-    status_code: int
+    status_code: int | None
+    """What DHIS2 answered, or `None` when the request got no answer, so the write may have been applied."""
     message: str
 
 
@@ -459,7 +464,7 @@ class MetadataAccessor:
         """Apply RFC 6902 patches to many UIDs on one resource in parallel.
 
         `patches` is a list of `(uid, ops)` pairs. `ops` can carry typed
-        `JsonPatchOp` models (auto-dumped via `by_alias + exclude_none`)
+        `JsonPatchOp` models (a `value` of `None` is sent as `null`)
         or raw dicts already matching the RFC 6902 shape. DHIS2 does not
         expose a single bulk-PATCH endpoint, so this is client-side
         fan-out over `PATCH /api/<resource>/<uid>` — `concurrency` caps
@@ -502,15 +507,15 @@ class MetadataAccessor:
         async def _one(resource: str, uid: str, ops: list[dict[str, Any]]) -> tuple[str, str, BulkPatchError | None]:
             try:
                 await self._client.patch_raw(f"/api/{resource}/{uid}", body=ops)
-            except Dhis2ApiError as exc:
+            except (Dhis2ClientError, httpx2.HTTPError) as exc:
                 return (
                     resource,
                     uid,
                     BulkPatchError(
                         uid=uid,
                         resource=resource,
-                        status_code=exc.status_code,
-                        message=exc.message,
+                        status_code=_failure_status(exc),
+                        message=exc.message if isinstance(exc, Dhis2ApiError) else str(exc) or type(exc).__name__,
                     ),
                 )
             return resource, uid, None
@@ -596,15 +601,15 @@ class MetadataAccessor:
                     payload,
                     params={"type": resource, "id": uid},
                 )
-            except Dhis2ApiError as exc:
+            except (Dhis2ClientError, httpx2.HTTPError) as exc:
                 return (
                     resource,
                     uid,
                     BulkSharingError(
                         uid=uid,
                         resource=resource,
-                        status_code=exc.status_code,
-                        message=exc.message,
+                        status_code=_failure_status(exc),
+                        message=exc.message if isinstance(exc, Dhis2ApiError) else str(exc) or type(exc).__name__,
                     ),
                 )
             return resource, uid, None
@@ -640,7 +645,7 @@ class MetadataAccessor:
 
         `by_resource` maps each resource type (e.g. `"dataElements"`,
         `"indicators"`) to the objects that would be imported. Objects can be
-        typed pydantic models (auto-dumped via `by_alias + exclude_none`) or
+        typed pydantic models (a `value` of `None` is sent as `null`) or
         raw dicts (pass-through). Empty resource entries are skipped.
 
         Returns the `WebMessageResponse` DHIS2 would have returned on a real
@@ -735,14 +740,18 @@ def _bundle_from_by_resource(
     }
 
 
+def _failure_status(error: Exception) -> int | None:
+    """Return the HTTP status behind a failed write, or `None` when there was no answer."""
+    if isinstance(error, Dhis2ApiError):
+        return error.status_code
+    return 401 if isinstance(error, AuthenticationError) else None
+
+
 def _normalise_patch_ops(
     ops: Sequence[JsonPatchOp | dict[str, Any]],
 ) -> list[dict[str, Any]]:
     """Normalise typed JsonPatchOps / dicts to the RFC 6902 JSON wire shape."""
-    return [
-        op.model_dump(by_alias=True, exclude_none=True, mode="json") if isinstance(op, BaseModel) else dict(op)
-        for op in ops
-    ]
+    return [op.model_dump(by_alias=True, mode="json") if isinstance(op, BaseModel) else dict(op) for op in ops]
 
 
 __all__ = [

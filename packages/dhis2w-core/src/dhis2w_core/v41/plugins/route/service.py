@@ -1,6 +1,6 @@
 """Service layer for the `route` plugin — DHIS2 /api/routes.
 
-Read paths return the generated v42 `Route` pydantic model.
+Read paths return the generated v41 `Route` pydantic model.
 Write paths (`add`/`update`/`patch`/`delete`) return a typed
 `WebMessageResponse` envelope — callers pull the created UID via
 `.created_uid` and the error list via `.response` / `.object_report()`.

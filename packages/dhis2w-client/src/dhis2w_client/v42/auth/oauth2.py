@@ -13,7 +13,7 @@ import time
 import urllib.parse
 import webbrowser
 from collections.abc import Awaitable, Callable
-from typing import Any, Protocol, runtime_checkable
+from typing import Protocol, runtime_checkable
 
 import httpx2
 from pydantic import BaseModel, Field, field_serializer
@@ -188,6 +188,9 @@ async def capture_code(
             raise OAuth2FlowError(f"no OAuth2 redirect received within {timeout}s") from exc
     finally:
         server.close()
+        # A browser opens connections it never uses, and `wait_closed` waits for them too. Closing one
+        # sends what is still buffered first, so the page that was answered is delivered.
+        server.close_clients()
         with contextlib.suppress(Exception):
             await server.wait_closed()
 
@@ -316,6 +319,12 @@ class OAuth2Auth:
                 return
             await self._token_store.set(self._store_key, self._token)
 
+    async def close(self) -> None:
+        """Release the token store's file handles, when the store holds any."""
+        close_store = getattr(self._token_store, "close", None)
+        if close_store is not None:
+            await close_store()
+
     def _usable(self, token: OAuth2Token | None) -> OAuth2Token | None:
         """Return `token` when it was minted for this provider's origin and client, else None.
 
@@ -379,14 +388,23 @@ class OAuth2Auth:
             "client_secret": self._client_secret,
             "code_verifier": code_verifier,
         }
-        async with httpx2.AsyncClient(follow_redirects=True, verify=self._verify) as http_client:
+        async with httpx2.AsyncClient(verify=self._verify) as http_client:
             response = await http_client.post(f"{self._base_url}/oauth2/token", data=data)
-        if response.status_code >= 400:
+        if response.status_code >= 300:
             raise OAuth2FlowError(_format_token_endpoint_failure("authorization-code exchange", response))
-        return self._token_from_response(response.json())
+        return self._token_from_response(response)
 
-    def _token_from_response(self, data: dict[str, Any], fallback_refresh: str | None = None) -> OAuth2Token:
+    def _token_from_response(self, response: httpx2.Response, fallback_refresh: str | None = None) -> OAuth2Token:
         """Parse a token-endpoint JSON response into an OAuth2Token stamped with this provider's identity."""
+        try:
+            data = response.json()
+        except ValueError:
+            data = None
+        if not isinstance(data, dict) or not data.get("access_token"):
+            raise OAuth2FlowError(
+                f"{self._base_url}/oauth2/token answered {response.status_code} without an access token - "
+                "a sign-in page in front of DHIS2 does this"
+            )
         expires_in = float(data.get("expires_in", 3600))
         refresh = data.get("refresh_token") or fallback_refresh
         return OAuth2Token(
@@ -416,15 +434,17 @@ class OAuth2Auth:
             "client_id": self._client_id,
             "client_secret": self._client_secret,
         }
-        async with httpx2.AsyncClient(follow_redirects=True, verify=self._verify) as http_client:
+        async with httpx2.AsyncClient(verify=self._verify) as http_client:
             response = await http_client.post(f"{self._base_url}/oauth2/token", data=data)
+        if response.status_code >= 500 or 300 <= response.status_code < 400:
+            raise OAuth2FlowError(_format_token_endpoint_failure("token refresh", response))
         if response.status_code >= 400:
             raise OAuth2FlowError(
                 f"token refresh failed ({response.status_code}) — "
                 "stored refresh_token rejected by DHIS2. "
                 "Run `d2w profile login <name>` to re-authorise."
             )
-        return self._token_from_response(response.json(), fallback_refresh=expired.refresh_token)
+        return self._token_from_response(response, fallback_refresh=expired.refresh_token)
 
 
 _TOKEN_ERROR_BODY_MAX = 400

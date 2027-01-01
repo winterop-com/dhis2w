@@ -92,6 +92,8 @@ Output is written to stderr so `d2w -d route list > routes.json` still produces 
 
 Commands that kick off async DHIS2 jobs (`analytics refresh`, `maintenance dataintegrity run`, `maintenance task watch`) take `--watch/-w` to poll the task to completion. The shared renderer in `dhis2w_core.cli_task_watch` uses `rich.progress.Progress` with a spinner + elapsed-time column and streams each notification as it arrives, colour-coded by level (`INFO`/`WARN`/`ERROR`). The Rich console writes to stderr so stdout stays free when piping.
 
+A watched job that ends in an error, or outlasts `--timeout`, exits 1, so `--watch && next-step` stops there.
+
 ## Output channels
 
 One rule across every plugin: **narration goes to stderr, data goes to stdout.** Rich tables (`render_detail` / `render_list`), note and hint lines, progress displays, and the debug HTTP log all print to `dhis2w_core.rich_console.STDERR_CONSOLE`; stdout carries the `--json` payload and nothing else. So `d2w --json fhir generate > ig.json` is a clean document while the terminal still shows what the run did, and `d2w metadata list ... | jq` never needs a filter for a stray table row.

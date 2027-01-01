@@ -103,7 +103,7 @@ Original proposals (v42 line numbers; mirrored to v41/v43):
 - `aggregate/cli.py get`: docstring example + note period must match the dataSet's periodType
   (Monthly→202401, Yearly→2024) and values usually live at facility level (pass `--children`).
 - Period grammar (for docstring/help): relative LAST_12_MONTHS/THIS_YEAR/LAST_4_QUARTERS/…;
-  fixed 2024 / 202401 / 2024Q1 / 2024W01; lists `202401;202402`; arbitrary windows via
+  fixed 2024 / 202401 / 2024Q1 / 2024W1; lists `202401;202402`; arbitrary windows via
   `--start-date/--end-date` (YYYY-MM-DD).
 
 ### 2. Removed-typed-list discoverability

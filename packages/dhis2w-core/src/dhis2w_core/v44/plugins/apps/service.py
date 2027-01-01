@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING
 
 from dhis2w_client.v44 import App, AppHubApp, AppsSnapshot, RestoreSummary
 
+from dhis2w_core.app_versions import newest_installable, version_key
 from dhis2w_core.profile import Profile
 from dhis2w_core.v44.client_context import open_client
 from dhis2w_core.v44.plugins.apps.models import InstallTarget, UpdateOutcome, UpdateSummary
@@ -62,13 +63,16 @@ async def install_from_hub(profile: Profile, app_or_version_id: str) -> InstallT
     """
     async with open_client(profile) as client:
         catalog = await client.apps.hub_list()
-        target = _resolve_install_target(catalog, app_or_version_id)
+        target = _resolve_install_target(catalog, app_or_version_id, server_version=client.raw_version)
         await client.apps.install_from_hub(target.version_id)
         return target
 
 
-def _resolve_install_target(catalog: list[AppHubApp], app_or_version_id: str) -> InstallTarget:
-    """Classify an id against the hub catalog: a version id installs as-is; an app id picks its latest version."""
+def _resolve_install_target(catalog: list[AppHubApp], app_or_version_id: str, *, server_version: str) -> InstallTarget:
+    """Classify an id against the hub catalog.
+
+    A version id installs as-is; an app id picks the latest stable version this DHIS2 can run.
+    """
     for app in catalog:
         for version in app.versions:
             if version.id == app_or_version_id:
@@ -82,7 +86,12 @@ def _resolve_install_target(catalog: list[AppHubApp], app_or_version_id: str) ->
         if app.id == app_or_version_id:
             if not app.versions:
                 raise InstallTargetError(f"App Hub app {app.name or app_or_version_id!r} has no published versions")
-            latest = max(app.versions, key=lambda v: _version_key(v.version))
+            latest = newest_installable(app.versions, server_version=server_version)
+            if latest is None:
+                raise InstallTargetError(
+                    f"App Hub app {app.name or app_or_version_id!r} has no stable version for DHIS2 {server_version}; "
+                    "pass a version id to install one anyway",
+                )
             if not latest.id:
                 raise InstallTargetError(
                     f"App Hub app {app.name or app_or_version_id!r} latest version record is missing its id",
@@ -137,7 +146,7 @@ async def hub_versions(profile: Profile, app_id: str) -> AppHubApp:
             f"{app_id!r} is not an App Hub app id in the configured catalog (GET /api/appHub) "
             "- run `d2w apps hub-list` to find an app id",
         )
-    ordered = sorted(app.versions, key=lambda version: _version_key(version.version), reverse=True)
+    ordered = sorted(app.versions, key=lambda version: version_key(version.version), reverse=True)
     return app.model_copy(update={"versions": ordered})
 
 
@@ -249,12 +258,16 @@ async def _apply_update(
             status="SKIPPED",
             reason=f"App Hub has no versions for id {app.app_hub_id!r}",
         )
-    # Pick the hub version with the highest semver. Sort by `version` string
-    # descending — DHIS2 App Hub versions look like "1.2.3" so a plain-string
-    # compare over tuple(int parts) handles the common case; fall back to
-    # lexicographic when parts aren't numeric.
-    latest = max(catalog.versions, key=lambda v: _version_key(v.version))
-    if latest.version == current or _version_key(latest.version) <= _version_key(current):
+    latest = newest_installable(catalog.versions, server_version=client.raw_version)
+    if latest is None:
+        return UpdateOutcome(
+            key=key,
+            name=display,
+            from_version=current,
+            status="SKIPPED",
+            reason=f"App Hub has no stable version for DHIS2 {client.raw_version}",
+        )
+    if latest.version == current or version_key(latest.version) <= version_key(current):
         return UpdateOutcome(
             key=key,
             name=display,
@@ -297,16 +310,3 @@ async def _apply_update(
         to_version=latest.version,
         status="UPDATED",
     )
-
-
-def _version_key(value: str | None) -> tuple[int, ...]:
-    """Parse `'1.2.3'` → `(1, 2, 3)` for comparison; `(0, 0, 0)` on missing / non-numeric."""
-    if not value:
-        return (0, 0, 0)
-    parts: list[int] = []
-    for token in value.split("."):
-        try:
-            parts.append(int(token))
-        except ValueError:
-            return (0, 0, 0)
-    return tuple(parts)

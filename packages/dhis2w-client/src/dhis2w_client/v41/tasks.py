@@ -30,6 +30,7 @@ from typing import TYPE_CHECKING
 
 from pydantic import BaseModel, ConfigDict
 
+from dhis2w_client.errors import Dhis2ApiError
 from dhis2w_client.generated.v41.enums import JobStatus, JobType
 from dhis2w_client.generated.v41.oas import JobConfiguration
 from dhis2w_client.v41.maintenance import Notification
@@ -188,11 +189,11 @@ class TaskModule:
         raw = await self._client.get_raw(f"/api/system/tasks/{job_type}/{task_uid}")
         data = raw.get("data")
         items: list[object] = data if isinstance(data, list) else []
-        if not items and seen:
-            # The feed had rows and is now empty: 2.44 wipes a failed job's notifications about a
-            # second after its terminal row (DHIS2_ISSUES.md #143), so a poll can miss that row entirely.
-            # The job configuration keeps the outcome.
-            ended = await self._ended_from_job_configuration(task_uid)
+        if not items:
+            # 2.44 wipes a failed job's notifications about a second after its terminal row
+            # (DHIS2_ISSUES.md #143), so a poll can miss that row, or every row of a job that fails at
+            # once. The job configuration keeps the outcome.
+            ended = await self._ended_from_job_configuration(task_uid, had_rows=bool(seen))
             if ended is not None:
                 return TaskPoll(
                     job_type=job_type, task_uid=task_uid, new=[ended], completed=True, cursor=frozenset(seen)
@@ -223,11 +224,23 @@ class TaskModule:
             cursor=frozenset(seen),
         )
 
-    async def _ended_from_job_configuration(self, task_uid: str) -> Notification | None:
-        """Return a terminal notification built from `/api/jobConfigurations/{uid}` once the run has ended."""
-        raw = await self._client.get_raw(
-            f"/api/jobConfigurations/{task_uid}", params={"fields": "jobStatus,lastExecutedStatus,lastExecuted"}
-        )
+    async def _ended_from_job_configuration(self, task_uid: str, *, had_rows: bool) -> Notification | None:
+        """Return a terminal notification built from `/api/jobConfigurations/{uid}` once the run has ended.
+
+        With no row seen of this run, only a job that runs once counts: a recurring job's last status can be
+        that of the run before.
+        """
+        try:
+            raw = await self._client.get_raw(
+                f"/api/jobConfigurations/{task_uid}",
+                params={"fields": "jobStatus,lastExecutedStatus,lastExecuted,schedulingType"},
+            )
+        except Dhis2ApiError as error:
+            if error.status_code == 404:
+                return None
+            raise
+        if not had_rows and raw.get("schedulingType") != "ONCE_ASAP":
+            return None
         status = str(raw.get("lastExecutedStatus") or "").upper()
         if status not in _ENDED_STATUSES or str(raw.get("jobStatus") or "").upper() == "RUNNING":
             return None
